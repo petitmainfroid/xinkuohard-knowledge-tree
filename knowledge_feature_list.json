@@ -18,7 +18,7 @@
     {
       "id": "F002",
       "name": "Build seed supply-chain taxonomy and knowledge-card corpus",
-      "status": "todo",
+      "status": "done",
       "branch": "F002-seed-corpus",
       "acceptance_criteria": [
         "Create an initial curated corpus of supply-chain knowledge cards.",

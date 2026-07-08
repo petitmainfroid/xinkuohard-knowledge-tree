@@ -19,7 +19,8 @@
         {
           "id": "procurement.supplier_selection",
           "label": "Supplier Selection",
-          "description": "Supplier scoring, quotation comparison, risk gates, and award decisions."
+          "description": "Supplier scoring, quotation comparison, risk gates, and award decisions.",
+          "knowledge_ids": ["SC-PROC-0002", "SC-PROC-0003"]
         }
       ]
     },
@@ -37,7 +38,8 @@
         {
           "id": "inventory.abc",
           "label": "ABC Classification",
-          "description": "Inventory segmentation by value, volume, volatility, or business criticality."
+          "description": "Inventory segmentation by value, volume, volatility, or business criticality.",
+          "knowledge_ids": ["SC-INV-0002", "SC-INV-0003"]
         }
       ]
     },
@@ -51,28 +53,44 @@
           "label": "Mode Selection",
           "description": "Tradeoff between cost, transit time, risk, and service commitment.",
           "knowledge_ids": ["SC-LOG-0001"]
+        },
+        {
+          "id": "logistics.freight_rating",
+          "label": "Freight Rating",
+          "description": "Chargeable weight, dimensional weight, accessorials, and total freight cost.",
+          "knowledge_ids": ["SC-LOG-0002", "SC-LOG-0003"]
         }
       ]
     },
     {
       "id": "planning",
       "label": "Planning",
-      "description": "Demand planning, supply planning, S&OP, capacity, and exception management."
+      "description": "Demand planning, supply planning, S&OP, capacity, and exception management.",
+      "knowledge_ids": ["SC-PLAN-0001", "SC-PLAN-0002"]
     },
     {
       "id": "warehousing",
       "label": "Warehousing",
-      "description": "Receiving, putaway, picking, packing, shipping, storage strategy, and warehouse accuracy."
+      "description": "Receiving, putaway, picking, packing, shipping, storage strategy, and warehouse accuracy.",
+      "knowledge_ids": ["SC-WH-0001", "SC-WH-0002"]
     },
     {
       "id": "supplier_management",
       "label": "Supplier Management",
-      "description": "Supplier performance, development, quality, delivery, and risk controls."
+      "description": "Supplier performance, development, quality, delivery, and risk controls.",
+      "knowledge_ids": ["SC-SUPP-0001", "SC-SUPP-0002"]
     },
     {
       "id": "risk_compliance",
       "label": "Risk and Compliance",
-      "description": "Regulatory, sanctions, safety, quality, audit, and business continuity controls."
+      "description": "Regulatory, sanctions, safety, quality, audit, and business continuity controls.",
+      "knowledge_ids": ["SC-RISK-0001", "SC-RISK-0002"]
+    },
+    {
+      "id": "finance",
+      "label": "Supply Chain Finance",
+      "description": "Landed cost, working capital, payment terms, and cost-to-serve calculations.",
+      "knowledge_ids": ["SC-FIN-0001"]
     }
   ]
 }

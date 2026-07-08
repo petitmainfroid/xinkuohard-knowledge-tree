@@ -115,3 +115,23 @@
   - parsed both JSON schemas;
   - parsed `taxonomy.seed.json`;
   - parsed 3 sample JSONL knowledge cards and confirmed the required card fields are present.
+
+## 2026-07-08 F002 Seed Corpus
+
+- Created branch `F002-seed-corpus`.
+- Added `knowledge_tree/cards/supply_chain_seed_cards.jsonl` with 18 public seed knowledge cards.
+- Coverage:
+  - procurement and supplier quotation analysis;
+  - inventory replenishment, safety stock, and ABC classification;
+  - logistics mode selection, chargeable weight, and delivery KPI;
+  - planning forecast accuracy and capacity feasibility;
+  - warehousing cycle count and picking priority;
+  - supplier OTIF and risk tiering;
+  - risk/compliance holds and single-source continuity risk;
+  - landed-cost calculation.
+- Updated `taxonomy.seed.json` so taxonomy nodes reference the seed card IDs.
+- Updated `.gitignore` to allow public knowledge-card JSONL under `knowledge_tree/cards/` while keeping generated datasets ignored.
+- F002 verification:
+  - parsed 18 main seed cards and 3 sample cards;
+  - confirmed all main seed cards include the required F001 fields;
+  - confirmed all 18 taxonomy knowledge references resolve to existing card IDs.

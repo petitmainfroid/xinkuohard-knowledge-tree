@@ -19,3 +19,4 @@ runs_choice/
 
 # Keep public docs/schemas/examples explicit
 !knowledge_tree/examples/*.jsonl
+!knowledge_tree/cards/*.jsonl

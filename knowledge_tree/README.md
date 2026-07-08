@@ -9,7 +9,10 @@ The goal is to give generation and validation stages a shared, inspectable stand
 - `schemas/knowledge_card.schema.json`: JSON schema for one reusable domain knowledge card.
 - `schemas/taxonomy.schema.json`: JSON schema for the domain taxonomy tree.
 - `taxonomy.seed.json`: initial supply-chain taxonomy seed.
+- `cards/supply_chain_seed_cards.jsonl`: initial public seed corpus used by retrieval and validation work.
 - `examples/supply_chain_knowledge_cards.sample.jsonl`: tiny public sample corpus for verification and prompt design.
+
+The sample file intentionally mirrors a few cards from the seed corpus. Runtime index builders should load either `cards/` or `examples/`, not both, unless duplicate-id handling is explicitly enabled.
 
 ## Runtime Pattern
 
