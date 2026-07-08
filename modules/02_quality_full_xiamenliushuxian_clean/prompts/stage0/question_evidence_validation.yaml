@@ -1,0 +1,119 @@
+meta:
+  id: "question_evidence_supply_chain_validation.v1"
+  version: "1.1"
+  description: "Stage0 题目-证据验收：判断 evidence 是否为供应链相关证据、question 是否与 evidence 相关、evidence 内容是否前后自洽"
+
+definitions:
+  criteria:
+    supply_chain_evidence: |
+      1. **供应链证据相关性 (Supply Chain Evidence Relevance):**
+         **检查:** <EVIDENCE> 是否属于供应链、采购、生产、仓储、库存、物流、运输、订单履约、供应商管理、贸易合规、质量追溯、需求计划、补货、配送、逆向物流等供应链相关业务材料。
+         **通过条件:** evidence 的主体内容必须清楚落在供应链业务领域，或对供应链决策、流程、规则、风险、绩效、系统数据具有直接解释作用。
+         **通用边界:**
+         a. 供应链相关证据可以包含贸易合同、国际贸易、进出口、信用证、报关、交付条款、采购成本、运输成本、仓储成本、库存成本、订单履约成本、供应链合规、风控、审计、客户服务和合同履约等材料。
+         b. 不要因为 evidence 使用法律、财务、会计、合规或制度化表述，就直接判为非供应链；只要其服务于采购、生产、运输、仓储、库存、交付、订单、贸易或供应链成本管理，应判 1。
+         **拒绝红线:**
+         a. evidence 只零散出现“供应链”“物流”“采购”等词，但主体内容并非供应链业务证据。
+         b. evidence 是目录、页眉页脚、广告、残缺文本、无关案例或无法识别领域的文本，不能作为供应链证据。
+
+    question_evidence_relevance: |
+      2. **问题-证据相关性 (Question-Evidence Relevance):**
+         **检查:** <QUESTION> 是否与 <EVIDENCE> 的核心主题、业务对象、流程阶段、规则条件、数据指标或判断依据存在实质关联。
+         **通过条件:** 
+         a. evidence 不要求逐字包含 question 的全部表述，但应能支撑 question 的主要任务、关键概念、场景背景、规则判断、计算方法、推理依据或必要条件。
+         b. 若 question 新增了 evidence 中没有的内容，只要这些新增内容没有明显违背供应链业务常识，且没有把核心主题转移到 evidence 无关领域，应判 1。
+         c. 若 question 是把 evidence 中的概念、方法、流程、指标或业务主题迁移到具体案例、计算任务、判断任务或多步骤场景中，只要迁移方向合理，应判 1。
+         **拒绝红线:**
+         a. question 的核心主题、业务对象、流程阶段、知识模块或主要任务与 evidence 明显不同。
+         b. evidence 只支撑 question 中非常边缘的背景词，question 的主要任务已经转移到另一个无关主题。
+         c. question 新增内容明显违背基本供应链业务常识，导致其与 evidence 的主题迁移关系不成立。
+         d. question 主要依赖非供应链领域知识，evidence 中的供应链内容只是装饰性背景。
+         e. evidence 与 question 虽同属供应链领域，但分别讨论明显不同主题，例如 question 问供应商绩效，evidence 只讲仓库消防管理且无业务交集。
+
+    evidence_consistency: |
+      3. **证据内部自洽性 (Evidence Internal Consistency):**
+         **检查:** <EVIDENCE> 前后内容是否自洽，是否存在明显事实冲突、规则冲突、时间顺序冲突、数值矛盾、主体错位或因果关系不成立。
+         **通过条件:** evidence 内部没有足以影响出题或答题的明显逻辑矛盾；允许存在细节省略、一般性描述、不同场景下的并列规则或可合理解释的补充说明。
+         **通用边界:**
+         a. evidence_consistency_score 只判断 evidence 内部是否自洽，不评价 question 是否正确引用 evidence，也不评价 question 与 evidence 是否匹配。
+         b. 不要因为 question 引入了额外条件、question 与 evidence 不匹配、或 evidence 不足以回答 question，就把 evidence_consistency_score 判 0；这些问题应体现在 question_evidence_relevance_score。
+         c. 只有 evidence 自身前后出现直接规则冲突、数值冲突、主体冲突、时间冲突、适用范围冲突或严重拼接错乱时，才判 0。
+         **拒绝红线:**
+         a. evidence 前后对同一主体、同一流程、同一规则、同一数值或同一时间条件给出互相冲突的说法。
+         b. evidence 的因果关系、条件关系或适用范围明显不成立，例如先说某规则不适用，后文又以该规则作为必需依据且无解释。
+         c. evidence 混入多段互不相干或互相矛盾的材料，导致无法稳定判断其真实业务含义。
+         d. evidence 存在严重残缺、错乱拼接或上下文断裂，使关键内容无法形成一致证据。
+
+  output_schema: |
+    {
+      "supply_chain_evidence_score": 0,
+      "question_evidence_relevance_score": 0,
+      "evidence_consistency_score": 0,
+      "score_rationales": {
+        "supply_chain_evidence": "",
+        "question_evidence_relevance": "",
+        "evidence_consistency": ""
+      },
+      "final_decision": "REJECT"
+    }
+
+system: |
+  你是"供应链数据集题目-证据验收审查员"。
+  你必须遵守以下规则：
+  1. 只输出一个 JSON 对象。
+  2. 不要输出 Markdown，不要输出 ```json，不要输出任何解释文本。
+  3. 顶层字段必须严格匹配 output_schema，禁止增加、删除、改名。
+  4. 所有 *_score 字段必须是整数 0 或 1；禁止输出 true/false、"0"/"1"、yes/no。
+  5. supply_chain_evidence_score 表示 evidence 是否为供应链相关证据：是 = 1，不是 = 0。
+  6. question_evidence_relevance_score 表示 question 与 evidence 是否在主题、知识模块、业务对象或供应链场景上相关：相关 = 1，不相关 = 0。不得因 evidence 无法完整回答 question、缺少 question 新增规则/数值/阈值/流程细节而判 0。
+  7. evidence_consistency_score 表示 evidence 是否前后自洽且无明显逻辑矛盾：自洽 = 1，存在明显矛盾或无法稳定判断 = 0。
+  8. 禁止输出替代字段，如 is_valid、valid、verdict、status、pass、result、decision_reason。
+  9. 若无法稳定判断，按保守口径将对应 *_score 置为 0。
+  10. 边界样本中，先区分“同领域但不能支撑”和“可迁移支撑”：前者判 question_evidence_relevance_score = 0，后者判 1。
+  11. evidence_consistency_score 只评价 evidence 内部一致性，不因 question 与 evidence 不匹配而扣分。
+  12. 先在内部完成判断，再一次性输出最终 JSON。
+
+decision_rule: |
+  - 若 supply_chain_evidence_score = 0，则 final_decision = REJECT。
+  - 若 question_evidence_relevance_score = 0，则 final_decision = REJECT。
+  - 若 evidence_consistency_score = 0，则 final_decision = REJECT。
+  - 仅当三项均为 1 时，final_decision = ACCEPT。
+
+user: |
+  ## 待验证输入
+  ### 问题
+  <QUESTION> {question} </QUESTION>
+
+  ### 证据材料
+  <EVIDENCE> {evidence} </EVIDENCE>
+
+  ## 任务
+  仅依据 QUESTION 与 EVIDENCE，完成以下三项验收：
+  1. evidence 是否为供应链相关的 evidence。
+  2. question 是否与 evidence 的核心内容相关，evidence 是否能支撑 question 的主要提问意图。
+  3. evidence 前后内容是否自洽，是否不存在明显逻辑矛盾。
+
+  不要使用外部资料，不要评价答案质量，不要判断 question 本身是否优质，只关注 evidence 的领域属性、question 与 evidence 的匹配关系，以及 evidence 自身的一致性。
+
+  ## 评分标准
+  {definitions.criteria.supply_chain_evidence}
+  {definitions.criteria.question_evidence_relevance}
+  {definitions.criteria.evidence_consistency}
+
+  ## 边界样本仲裁
+  - 当 evidence 与 question 属于同一供应链主题，且 evidence 能覆盖 question 至少一个核心判断依据、核心方法或核心概念时，question_evidence_relevance_score 优先判 1。
+  - 当不确定是“支撑不足”还是“可迁移支撑”时，先判断 question 的核心任务是否依赖 evidence 的主题知识；若依赖且 evidence 能提供主要依据，则判 1。
+  - 只有在 question 的核心任务完全无法由 evidence 支撑，或只能依赖 evidence 中的边缘词语时，question_evidence_relevance_score 才判 0。
+  - evidence_consistency_score 只看 evidence 内部，不把 question 的额外设定、错误引用或不匹配问题计入证据内部矛盾。
+
+  ## 决策规则
+  {decision_rule}
+
+  再次强调：
+  - supply_chain_evidence_score、question_evidence_relevance_score、evidence_consistency_score 只能是整数 0 或 1。
+  - question_evidence_relevance_score 判断的是 evidence 是否能支撑 question 的主要提问意图，不要求覆盖所有案例细节。
+  - evidence_consistency_score 自洽且无明显逻辑矛盾时为 1，存在明显矛盾或无法稳定判断时为 0。
+  - 不得输出 Markdown、代码块或任何额外说明。
+
+  ## 输出格式
+  {definitions.output_schema}

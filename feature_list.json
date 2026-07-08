@@ -1,0 +1,143 @@
+{
+  "project_goal": "Build a resumable batch pipeline that expands hard supply-chain questions, quality-screens candidates, and runs difficulty filtering on accepted questions.",
+  "features": [
+    {
+      "id": "F001",
+      "title": "Collect pipeline modules",
+      "status": "done",
+      "depends_on": [],
+      "acceptance": [
+        "Expansion, quality review, difficulty filtering, and shared helper modules exist under xinkuohard/modules.",
+        "The hard-folder source data is referenced from the pipeline config."
+      ],
+      "verification": [
+        "python xinkuohard/verify_pipeline.py"
+      ],
+      "notes": "Modules copied from kuoyang1, shenhe, xiamenliushuxian_clean, fencneg, and scripts."
+    },
+    {
+      "id": "F002",
+      "title": "Create centralized YAML config",
+      "status": "done",
+      "depends_on": [
+        "F001"
+      ],
+      "acceptance": [
+        "pipeline.yaml controls models, token limits, timeouts, concurrency, paths, and batch settings.",
+        "Model secrets remain outside YAML in .env."
+      ],
+      "verification": [
+        "python xinkuohard/run_pipeline.py --dry-run --batch-id batch_0001"
+      ],
+      "notes": "Config defaults to batch mode and uses ../hard as source."
+    },
+    {
+      "id": "F003",
+      "title": "Implement resumable batch runner",
+      "status": "done",
+      "depends_on": [
+        "F002"
+      ],
+      "acceptance": [
+        "Runner slices eligible hard seeds into batch_XXXX directories.",
+        "Each batch writes status.json and can resume completed stages.",
+        "Runner can merge final candidates, quality-accepted rows, and hard questions."
+      ],
+      "verification": [
+        "python xinkuohard/run_pipeline.py --dry-run --batch-id batch_0001"
+      ],
+      "notes": "Batch runner passes explicit --sft-id values so batches are deterministic."
+    },
+    {
+      "id": "F004",
+      "title": "Define validation workflow",
+      "status": "done",
+      "depends_on": [
+        "F003"
+      ],
+      "acceptance": [
+        "Static verification checks module files, config paths, JSONL schema, seed/factor overlap, batch count, models, and concurrency.",
+        "Smoke verification plan covers dry-run and a tiny real batch before larger runs."
+      ],
+      "verification": [
+        "python xinkuohard/verify_pipeline.py",
+        "powershell -ExecutionPolicy Bypass -File xinkuohard/init.ps1"
+      ],
+      "notes": "Real model-call smoke should use a small temporary config with batch_size 2 and batch_count 1."
+    },
+    {
+      "id": "F005",
+      "title": "Run real small-batch smoke",
+      "status": "todo",
+      "depends_on": [
+        "F004"
+      ],
+      "acceptance": [
+        "A 1-2 seed batch completes expansion, quality review, normalization, and difficulty filtering.",
+        "Outputs include batch status.json, candidates, quality summary, accepted_for_difficulty, and hard question exports or an explicit zero-hard summary."
+      ],
+      "verification": [
+        "Create a temporary config with pipeline.batch_size=2 and pipeline.batch_count=1, then run python xinkuohard/run_pipeline.py --config <temp_config>"
+      ],
+      "notes": "Not run automatically here because it calls external model APIs."
+    },
+    {
+      "id": "F006",
+      "title": "Add typed objective expansion",
+      "status": "done",
+      "depends_on": [
+        "F002",
+        "F003"
+      ],
+      "acceptance": [
+        "Expansion config defines single_choice questions with 6 to 8 options.",
+        "Expansion config defines multi_select questions with 4 to 6 options.",
+        "Candidate keys and output rows include question form metadata so both forms can run in the same batch output."
+      ],
+      "verification": [
+        "python xinkuohard/verify_pipeline.py",
+        "python xinkuohard/run_pipeline.py --dry-run --batch-id batch_0001"
+      ],
+      "notes": "Defaults now generate five single-choice and five multi-select candidates per seed per expansion model, for about 10020 raw candidates over 334 seeds."
+    },
+    {
+      "id": "F007",
+      "title": "Add answer-key generation and verification",
+      "status": "done",
+      "depends_on": [
+        "F006"
+      ],
+      "acceptance": [
+        "Expansion rows include correct_options, answer_text, and answer_explanation.",
+        "Expansion rejects choice questions whose option count cannot be parsed from the question text.",
+        "Answer verification writes accepted, rejected, and retryable error JSONL files before quality review.",
+        "Quality review consumes answer-verified rows rather than raw expansion rows."
+      ],
+      "verification": [
+        "python -m py_compile xinkuohard/run_pipeline.py xinkuohard/verify_answer_keys.py xinkuohard/modules/01_expand_kuoyang1/hard_question_pipeline.py",
+        "python xinkuohard/verify_pipeline.py",
+        "single-choice smoke: 3 generated, 3 answer-verified",
+        "multi-select smoke: 3 generated, 2 answer-verified, 1 retryable API error"
+      ],
+      "notes": "answer_verify uses deepseek-v4-pro by default and fails the stage when retryable API errors remain, so reruns resume only unfinished error rows."
+    },
+    {
+      "id": "F008",
+      "title": "Produce 10000 answer-keyed candidates",
+      "status": "done",
+      "depends_on": [
+        "F007"
+      ],
+      "acceptance": [
+        "Run expansion across all four batches under xinkuohard/runs_choice.",
+        "Merged all_candidates.jsonl contains deduplicated raw answer-keyed candidates from the three specified expansion models.",
+        "Frozen all_candidates_10000.jsonl contains exactly 10000 rows with question, correct_options, answer_text, answer_explanation, question_form, model, and candidate_key."
+      ],
+      "verification": [
+        "Inspect xinkuohard/runs_choice/final/merge_summary.json",
+        "Schema check on xinkuohard/runs_choice/final/all_candidates_10000.jsonl: rows=10000, missing_required_count=0, bad_answer_text_count=0."
+      ],
+      "notes": "Produced 10010 deduplicated raw candidates and froze a 10000-row delivery slice. The full quality and difficulty funnel remains resumable and will produce fewer final hard questions because this is a funnel."
+    }
+  ]
+}

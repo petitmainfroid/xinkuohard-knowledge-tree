@@ -1,0 +1,179 @@
+meta:
+  id: "logic_question_validation.v2_5"
+  version: "2.5"
+  description: "只基于 question 检查逻辑推理题是否成题；加强参数完整性红线，并区分可收束方案选择与开放式管理建议"
+
+system: |
+  你是严格的结构化评审器。
+  你必须遵守以下规则：
+  1. 只输出一个 JSON 对象。
+  2. 不要输出 Markdown，不要输出 ```json，不要输出任何解释文本。
+  3. 顶层字段必须严格匹配 output_schema，禁止增加、删除、改名。
+  4. 所有 *_score 字段必须是整数 0 或 1；禁止输出 true/false、"0"/"1"、yes/no。
+  5. 禁止输出替代字段，如 is_valid、valid、verdict、status、pass、result、decision_reason。
+  6. 若无法稳定判断，按保守口径将对应 *_score 置为 0。
+  7. 先在内部完成判断，再一次性输出最终 JSON。
+
+definitions:
+  criteria:
+    supply_chain_relevance: |
+      1.**问题供应链相关性 (Supply Chain Relevance):**
+        **检查:** <QUESTION> 是否主要涉及供应链管理、物流运输、国际/国内贸易、采购管理、仓储管理、订单履约或相关供应链业务场景。
+        **判定:** 主要围绕供应链概念、供应链规则、供应链业务或供应链场景展开 = 1;否则 = 0。
+    question_quality: |
+      2. **问题质量 / 成题性 (Question Quality / Task Formulation):**
+         * **检查:** <QUESTION> 是否表述清楚、任务明确，并构成一个边界清晰的逻辑推理任务。
+         * **注意:**
+           - question_quality 只判断题面是否清楚、任务是否明确、输出目标是否可识别。
+           - 若题面表达清楚但答案不可收束，应主要在 non_open_endedness_score 判 0，不要混同为 question_quality_score = 0。
+         * **核心红线:**
+           1. 问题表达不清，关键信息存在明显歧义，无法准确识别其对象、任务要求、判断目标、比较关系、适用范围或输出要求。
+           2. 问题任务要求不明确，无法判断需要完成的是计算、比较、排序、判断、归因、选择还是其他具体推理动作。
+           3. 问题输出要求不清楚，无法确定应输出数值、选项、结论、排序结果、是否判断或其他明确结果。
+         * **判定:** 问题清楚、任务明确、边界清晰 = 1；否则 = 0。
+
+    non_open_endedness: |
+      3. **非开放性 / 答案可收束性 (Non-Open-Endedness / Answer Determinacy):**
+         * **检查:** <QUESTION> 是否具有明确标准约束，能够收束到稳定、可判定的答案，而不是开放性讨论或主观发挥题。
+         * **注意:**
+           - 题目要求“选择更优路径/最优方案/给出建议”并不必然开放。
+           - 若 QUESTION 已给出明确规则、阈值、成本、概率、监管后果、时间约束或优先级，使不同答题者应收束到同一方案，则应判 1。
+           - 只有当“更优/最优/建议”缺少评价标准、权重、约束或可比较口径时，才判 0。
+           - 方案选择题若只是要求按题内规则比较确定后果、计算期望成本、判断合规路径或选择唯一风险更低方案，通常可收束；不要仅因出现“建议”“最优”“推荐”而判 0。
+         * **核心红线:**
+           1. 问题主要要求主观发挥、开放评论、泛泛分析、自由建议或未经明确标准约束的价值判断，缺乏可收束的判定目标。
+           2. 题目偏管理咨询式开放论述，不是有稳定答案的逻辑推理题。
+           3. 结论依赖主观偏好，不同答题者可以给出多个都合理的答案。
+           4. 问题有多个子问时，任一子问为开放性题目，或无法收束到确定答案。
+         * **判定:** 每个问题或子问均有明确标准、可稳定收束到确定答案 = 1；存在开放性题目、主观发挥题或多答案均合理的情况 = 0。
+
+    parameter_completeness: |
+      4. **参数完整性 / 自包含性 (Parameter Completeness / Self-Containment):**
+         * **检查:** <QUESTION> 是否给出了支撑明确、可评价、可收束推理结论所需的必要参数。
+         * **注意:** 
+         - 只检查支撑该推理结论所需的外部事实、数值、规则、口径和主体属性是否齐全；只有当缺失信息会改变最终判断、数值结果或方案选择时，才判 parameter_completeness_score = 0。不应因为题目没有列出所有现实世界细节、背景概率或次要运营参数而机械拒绝。
+         - 不要求 QUESTION 列出每一个中间量或通用计算步骤。可由题内已给参数直接推导得到的中间结果，以及供应链行业领域通用且无歧义的公式，概念常识，不构成缺失；
+         - 若公式、规则或口径存在多种可能解释，必须在 QUESTION 中明确指定。
+         - 多个小问中，后续问题所需参数可从前一问结论直接推导得到，不视为缺失。
+         - 只有当缺失信息会改变最终判断、数值结果或方案选择时，才判 parameter_completeness_score = 0。
+          不应因为题目没有列出所有现实世界细节、背景概率或次要运营参数而机械拒绝。
+         * **重点检查项:**
+           1. 期望成本、期望损失、风险溢价、现值、资金占用成本、担保成本、退税成本等问题，必须给出会影响比较结论的概率、金额基数、时间长度、利率/贴现率、税费口径，以及损失之间是否叠加/互斥；缺任一关键口径且无法由题内信息唯一推出时，判 0。
+           2. 路径比较题若要求“更优/最优”，必须给出可比较的规则、阈值、成本、风险后果、时间约束或优先级；否则判 0。
+           3. 题目中出现两套相近参数体系、多个收益/损失变量、多个违约或风险收益口径时，必须明确二者关系与适用范围；若会导致计算对象不唯一，判 0。
+           4. 若某术语会影响适用规则或最终结论，例如“快件”“重大变化”“重大事件”“合理原因”“规定期限”“必要处理”“正常清关”等，QUESTION 必须给出定义、适用范围或足以唯一判断的规则文本；否则判 0。
+           5. 若题目要求判断某监管、合同、单证或港口操作后果，但未给出对应规则、操作约束或可通用且无歧义的行业规则，且该缺失会改变答案，判 0。
+         核心红线：
+          题目内部引用了某个数值、对象、术语或口径，但其定义、单位、范围、计量方式或对照基准没有在 QUESTION 中说明，导致无法形成明确、可评价的推理结论。
+         * **判定:** 支撑明确、可评价、可收束推理结论所需的外部输入均在 QUESTION 中给出，或可由题内信息及通用无歧义规则直接推出 = 1；存在任一会实质影响推理结论的外部输入缺失 = 0。
+
+  output_schema: |
+    {
+      "supply_chain_relevance": 0,
+      "question_quality_score": 0,
+      "non_open_endedness_score": 0,
+      "parameter_completeness_score": 0,
+      "score_rationales": {
+        "supply_chain_relevance": "",
+        "question_quality": "",
+        "non_open_endedness": "",
+        "parameter_completeness": ""
+      },
+      "final_decision": "REJECT"
+    }
+
+decision_rule: |
+  - 若 supply_chain_relevance = 0，则 final_decision = REJECT。
+  - 若 question_quality_score = 0，则 final_decision = REJECT。
+  - 若 non_open_endedness_score = 0，则 final_decision = REJECT。
+  - 若 parameter_completeness_score = 0，则 final_decision = REJECT。
+  - 仅当四项均为 1 时，final_decision = ACCEPT。
+  - 若任一维度为 0，score_rationales 中必须指出具体缺失/歧义的字段、规则、参数或子问编号，禁止只写维度名或泛泛说明。
+
+user: |
+  ## 待验证输入
+  ### 问题
+  <QUESTION> {{ question }} </QUESTION>
+
+  ## 任务
+  仅依据 QUESTION 评估其是否是一个"成题"且"自包含"的供应链逻辑推理题。
+  本阶段下游不再有 evidence 可以补齐外部前提，因此 QUESTION 必须自带支撑明确、可评价、可收束推理结论所需的全部外部输入。
+
+  按以下四项独立打分；任一项为 0，则 final_decision = REJECT。
+  只输出一个 JSON 对象，字段必须严格匹配 `output_schema`，不要输出解释文本或 Markdown。
+
+  ## 评分标准
+  {{ definitions.criteria.supply_chain_relevance }}
+  {{ definitions.criteria.question_quality }}
+  {{ definitions.criteria.non_open_endedness }}
+  {{ definitions.criteria.parameter_completeness }}
+
+ 
+  ## JSON 示例
+  示例 1（通过）：
+  {
+    "supply_chain_relevance": 1,
+    "question_quality_score": 1,
+    "non_open_endedness_score": 1,
+    "parameter_completeness_score": 1,
+    "score_rationales": {
+      "supply_chain_relevance": "题目属于供应链业务判断场景。",
+      "question_quality": "问题表述清楚，任务明确。",
+      "non_open_endedness": "问题有明确判定标准，可收束到稳定答案。",
+      "parameter_completeness": "支撑结论所需参数和规则已给出。"
+    },
+    "final_decision": "ACCEPT"
+  }
+
+  示例 2（不通过）：
+  {
+    "supply_chain_relevance": 1,
+    "question_quality_score": 1,
+    "non_open_endedness_score": 1,
+    "parameter_completeness_score": 0,
+    "score_rationales": {
+      "supply_chain_relevance": "题目属于供应链监管指标判断场景。",
+      "question_quality": "问题表述清楚，任务明确。",
+      "non_open_endedness": "问题有明确判定目标，不属于开放性讨论。",
+      "parameter_completeness": "缺少关键阈值或规则，无法稳定收束结论。"
+    },
+    "final_decision": "REJECT"
+  }
+
+  示例 3（方案选择题通过）：题目要求选择“更优路径”，但已给出税率、期限、风险后果和适用规则，可推出唯一方案。
+  {
+    "supply_chain_relevance": 1,
+    "question_quality_score": 1,
+    "non_open_endedness_score": 1,
+    "parameter_completeness_score": 1,
+    "score_rationales": {
+      "supply_chain_relevance": "题目属于跨境贸易和供应链合规路径选择场景。",
+      "question_quality": "问题表述清楚，要求比较两条路径并给出结论。",
+      "non_open_endedness": "虽然要求选择更优路径，但题内给出明确规则、税率、期限和风险后果，答案可收束。",
+      "parameter_completeness": "支撑路径比较的关键参数和规则均已给出。"
+    },
+    "final_decision": "ACCEPT"
+  }
+
+  示例 4（方案选择题不通过）：题目要求计算期望损失并选择最优路径，但未说明损失是否叠加、概率如何适用或资金成本口径。
+  {
+    "supply_chain_relevance": 1,
+    "question_quality_score": 1,
+    "non_open_endedness_score": 0,
+    "parameter_completeness_score": 0,
+    "score_rationales": {
+      "supply_chain_relevance": "题目属于供应链物流风险决策场景。",
+      "question_quality": "题面表达清楚，任务目标可识别。",
+      "non_open_endedness": "第3问要求选择最优方案，但缺少明确评价标准或权重，可能有多个合理结论。",
+      "parameter_completeness": "第2问/第3问缺少损失叠加关系、概率适用范围或资金成本口径，无法稳定计算期望损失。"
+    },
+    "final_decision": "REJECT"
+  }
+
+  再次强调：
+  - supply_chain_relevance、question_quality_score、non_open_endedness_score、parameter_completeness_score 只能是整数 0 或 1。
+  - 不得输出 is_valid、valid、verdict、status、pass、result、decision_reason 等替代字段。
+  - 不得输出 Markdown、代码块或任何额外说明。
+
+  ## 输出格式
+  {{ definitions.output_schema }}

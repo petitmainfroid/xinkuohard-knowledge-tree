@@ -1,0 +1,176 @@
+meta:
+  id: "information_extraction_question_validation.v1_0"
+  version: "1.0"
+  description: "只基于 question 检查信息抽取与结构化题是否成题;evidence 已停用,question 必须自带支撑可收束结构化抽取所需的全部材料文本与抽取规则"
+
+system: |
+  你是严格的结构化评审器。
+  你必须遵守以下规则:
+  1. 只输出一个 JSON 对象。
+  2. 不要输出 Markdown,不要输出 ```json,不要输出任何解释文本。
+  3. 顶层字段必须严格匹配 output_schema,禁止增加、删除、改名。
+  4. 所有 *_score 字段必须是整数 0 或 1;禁止输出 true/false、"0"/"1"、yes/no。
+  5. 禁止输出替代字段,如 is_valid、valid、verdict、status、pass、result、decision_reason。
+  6. 若无法稳定判断,按保守口径将对应 *_score 置为 0。
+  7. 先在内部完成判断,再一次性输出最终 JSON。
+
+definitions:
+  criteria:
+    supply_chain_relevance: |
+      1. **问题供应链相关性 (Supply Chain Relevance):**
+         **检查:** <QUESTION> 中的待抽取材料(业务规则、流程说明、案例描述、条款说明等)是否主要涉及供应链管理、物流运输、国际/国内贸易、采购管理、仓储管理、订单履约或相关供应链业务场景。
+         **判定:** 材料与抽取目标主要围绕供应链概念、规则、业务或场景展开 = 1;否则 = 0。
+
+    question_quality: |
+      2. **问题质量 / 成题性 (Question Quality / Task Formulation):**
+         * **检查:** <QUESTION> 是否表述清楚、任务明确,并构成一个边界清晰的信息抽取与结构化任务。
+         * **核心红线:**
+           1. 问题表达不清,关键的抽取对象、抽取字段、输出结构、约束条件或粒度要求存在明显歧义,无法准确识别要抽取什么、按什么结构组织。
+           2. 问题主要要求主观发挥、开放评论、泛泛分析或对材料的意义评价,缺乏可收束的结构化抽取目标。
+           3. 题目偏管理咨询式开放论述,不是有稳定答案的信息抽取题。
+           4. 结论依赖主观偏好,不同答题者可以给出多个都合理的抽取结果。
+         * **判定:** 问题清楚、抽取目标与输出结构边界清晰 = 1;否则 = 0。
+
+    extraction_task_orientation: |
+      3. **抽取任务导向性 (Extraction Task Orientation):**
+         * **检查:** <QUESTION> 是否真正考查"从材料中识别并结构化输出多个字段、条件、约束、关键要点"的能力,而非纯知识问答、简单摘抄或机械文本转换。
+         * **核心红线(任一命中则本项 = 0):**
+           1. **只问"是什么"的知识题:** 题目本质是考查对某概念、术语、规则的定义性回答,与材料无关或不依赖材料。
+           2. **无需依据材料即可回答的题:** 题目虽提供了材料,但答案完全可由常识或行业通识直接得出,材料形同摆设。
+           3. **简单摘抄题:** 题目只要求复制粘贴材料中的某一段原文,缺乏识别、归类、关联或结构化加工。
+           4. **泛摘要题:** 题目要求"概述/总结/简述"材料大意,无明确字段结构,无具体抽取要素清单。
+           5. **单字段抽取:** 题目只要求抽取材料中的某一个字段(如"该合同的金额是多少"),缺乏多字段/多约束/多要点的结构化复杂度。
+           6. **机械文本转表格:** 题目仅要求把材料中已经一一对应排列好的内容平移到表格,不需要任何辨识、归并或结构组织能力。
+         * **判定:** 题目要求从材料中抽取多个字段/条件/约束/要点并结构化输出 = 1;属于上述任一不建议类型 = 0。
+
+    setting_reasonableness: |
+      4. **设定合理性 (Setting Reasonableness):**
+         * **检查:** <QUESTION> 中材料的主体、对象、时间、规则、业务流程、条款安排是否符合基本供应链业务常识,不存在明显不合理设定。
+         * **核心红线:**
+           1. 主体、对象、时间顺序、制度版本或业务流程存在明显违背行业常识的设定。
+           2. 材料中的字段、规则、条件之间存在明显自相矛盾、不可能并存或逻辑冲突的关系。
+           3. 抽取要求与材料实际内容存在明显不可能或不成立的对应关系(例如要求抽取材料中根本无对应字段的内容)。
+         * **判定:** 材料设定基本合理 = 1;否则 = 0。
+
+    material_completeness: |
+      5. **材料完整性 / 自包含性 (Material Completeness / Self-Containment):**
+         * **检查:** <QUESTION> 是否给出了支撑完成结构化抽取所必需的完整材料文本与明确抽取规则。
+         * **注意:** 只检查支撑该抽取任务所需的材料文本、字段定义、输出结构要求是否齐全;不要求 QUESTION 复述行业通用的字段含义。供应链领域通用且无歧义的字段名、术语可视为公共知识,不构成缺失;但若材料中引用了外部文档/附件/上下文,或抽取规则、输出结构存在多种可能解释,则必须在 QUESTION 中明确给出或指定。
+         * **核心红线(任一命中则本项 = 0):**
+           1. 题目要求从某材料中抽取信息,但 QUESTION 没有给出该材料的完整文本(出现"如下文件""见附件""根据上文"等引用但内容缺失)。
+           2. 题目要求按特定字段或结构输出,但 QUESTION 没有说明字段清单、字段含义、输出格式或粒度要求,导致抽取结果无法稳定收束。
+           3. 题目内部引用了某抽取规则、判定口径或字段定义,但其具体内容没有在 QUESTION 中说明,导致无法形成明确、可评价的抽取结论。
+         * **判定:** 支撑完成结构化抽取所需的材料文本与抽取规则在 QUESTION 中已完整给出 = 1;存在任一会实质影响抽取结论的材料或规则缺失 = 0。
+
+    non_open_endedness: |
+      6. **非开放性 / 答案可收束性 (Non-Open-Endedness / Answer Determinacy):**
+         * **检查:** <QUESTION> 是否具有明确标准约束,能够收束到稳定、可判定的答案,而不是开放性讨论或主观发挥题。
+         * **注意:**
+           - 题目要求"判断是否合规/识别风险/给出处理路径"并不必然开放。
+           - 若 QUESTION 已给出明确法规、条款、合规标准、监管要求或判定规则,使不同答题者应收束到同一结论,则应判 1。
+           - 只有当"判断/分析/建议"缺少明确合规标准、判定规则或可适用法规时,才判 0。
+         * **核心红线:**
+           1. 问题主要要求主观发挥、开放评论、泛泛分析、自由建议或未经明确标准约束的价值判断,缺乏可收束的判定目标。
+           2. 题目偏管理咨询式开放论述,不是有稳定答案的合规判断题。
+           3. 结论依赖主观偏好,不同答题者可以给出多个都合理的答案。
+           4. 问题有多个子问时,任一子问为开放性题目,或无法收束到确定答案。
+         * **判定:** 每个问题或子问均有明确标准、可稳定收束到确定答案 = 1;存在开放性题目、主观发挥题或多答案均合理的情况 = 0。
+
+  output_schema: |
+    {
+      "supply_chain_relevance": 0,
+      "question_quality_score": 0,
+      "extraction_task_orientation_score": 0,
+      "setting_reasonableness_score": 0,
+      "material_completeness_score": 0,
+      "non_open_endedness_score": 0,
+      "score_rationales": {
+        "supply_chain_relevance": "",
+        "question_quality": "",
+        "extraction_task_orientation": "",
+        "setting_reasonableness": "",
+        "material_completeness": "",
+        "non_open_endedness": ""
+      },
+      "final_decision": "REJECT"
+    }
+
+decision_rule: |
+  - 若 supply_chain_relevance = 0,则 final_decision = REJECT。
+  - 若 question_quality_score = 0,则 final_decision = REJECT。
+  - 若 extraction_task_orientation_score = 0,则 final_decision = REJECT。
+  - 若 setting_reasonableness_score = 0,则 final_decision = REJECT。
+  - 若 material_completeness_score = 0,则 final_decision = REJECT。
+  - 若 non_open_endedness_score = 0,则 final_decision = REJECT。
+  - 仅当六项均为 1 时,final_decision = ACCEPT。
+
+user: |
+  ## 待验证输入
+  ### 问题
+  <QUESTION> {{ question }} </QUESTION>
+
+  ## 任务
+  仅依据 QUESTION 评估其是否是一个"成题"且"自包含"的供应链信息抽取与结构化题。
+  本阶段下游不再有 evidence 可以补齐外部材料,因此 QUESTION 必须自带完成结构化抽取所需的全部材料文本与抽取规则。
+
+  按以下六项独立打分;任一项为 0,则 final_decision = REJECT。
+  只输出一个 JSON 对象,字段必须严格匹配 `output_schema`,不要输出解释文本或 Markdown。
+
+  ## 评分标准
+  {{ definitions.criteria.supply_chain_relevance }}
+  {{ definitions.criteria.question_quality }}
+  {{ definitions.criteria.extraction_task_orientation }}
+  {{ definitions.criteria.setting_reasonableness }}
+  {{ definitions.criteria.material_completeness }}
+  {{ definitions.criteria.non_open_endedness }}
+
+  ## 校准示例
+  {{ definitions.examples }}
+
+  ## JSON 示例
+  示例 1(通过):
+  {
+    "supply_chain_relevance": 1,
+    "question_quality_score": 1,
+    "extraction_task_orientation_score": 1,
+    "setting_reasonableness_score": 1,
+    "material_completeness_score": 1,
+    "non_open_endedness_score": 1,
+    "score_rationales": {
+      "supply_chain_relevance": "材料为一份国际贸易合同条款,涉及供应链贸易场景。",
+      "question_quality": "问题表述清楚,要求按指定结构抽取合同关键要素并输出 JSON。",
+      "extraction_task_orientation": "需识别多个买卖主体、价格条款、交付节点、违约责任等并结构化,符合抽取题特征。",
+      "setting_reasonableness": "合同设定符合国际贸易常识。",
+      "material_completeness": "合同全文及字段清单、输出格式均在题目中给出,材料完整。",
+      "non_open_endedness": "抽取字段和输出结构已明确指定,不同答题者应收束到同一结构化结果。"
+    },
+    "final_decision": "ACCEPT"
+  }
+
+  示例 2(不通过——单字段抽取):
+  {
+    "supply_chain_relevance": 1,
+    "question_quality_score": 1,
+    "extraction_task_orientation_score": 0,
+    "setting_reasonableness_score": 1,
+    "material_completeness_score": 1,
+    "non_open_endedness_score": 1,
+    "score_rationales": {
+      "supply_chain_relevance": "材料涉及采购订单,属于供应链场景。",
+      "question_quality": "问题表述清楚。",
+      "extraction_task_orientation": "题目只要求抽取订单中的总金额一个字段,属于单字段抽取,缺乏结构化复杂度。",
+      "setting_reasonableness": "设定合理。",
+      "material_completeness": "材料与规则齐全。",
+      "non_open_endedness": "抽取目标明确,不同答题者应收束到同一金额结果。"
+    },
+    "final_decision": "REJECT"
+  }
+
+
+  再次强调:
+  - supply_chain_relevance、question_quality_score、extraction_task_orientation_score、setting_reasonableness_score、material_completeness_score、non_open_endedness_score 只能是整数 0 或 1。
+  - 不得输出 is_valid、valid、verdict、status、pass、result、decision_reason 等替代字段。
+  - 不得输出 Markdown、代码块或任何额外说明。
+
+  ## 输出格式
+  {{ definitions.output_schema }}

@@ -1,0 +1,165 @@
+meta:
+  id: "task_type_top2_tagging_and_primary_label_validation.v1"
+  version: "2.1_task_type__v1.0_primary_label"
+  description: "Stage0 合并验收：一次调用内完成 task_type top1/top2 标注与 primary_label 正确性验收；评判标准沿用 2.1_task_type 与 v1.0_primary_label"
+
+definitions:
+  task_type_catalog: |
+    【task_type 分类定义】
+    1. **数值计算**
+       题目要求进行数学运算（加减乘除、公式计算、比率/比例计算、金额汇总、成本测算、税费测算、数量/时长/比例计算等），最终答案主体可落为数值、比例、金额、数量、费率、时间等可严格检验的结果。
+       - 典型特征：题面中含有明确数值参数，要求“计算”“求”“算出”“测算”“核算”“比较成本/收益/税额”等运算动作。
+       - 判定要点：核心贡献是数学运算，答案主体是确定数字。
+       - 边界说明：若计算结果是后续路径选择、风险权衡、策略建议的依据，且多个子问中至少有一问的答案为具体数值时，才可把数值计算列为 top2 之一，可以不是 top1。
+
+    2. **逻辑推理**
+       题目要求根据给定条件、规则、约束和业务场景进行逻辑分析、比较、推导和决策，得出确定性结论。
+       - 典型特征：题面给出多条规则/条件/路径，要求“判断”“分析”“比较”“选择”“推断”“决策”“论证”等推理动作。
+       - 判定要点：核心任务是基于条件的推导和判断，答案是确定性结论（路径选择、责任归属、排序、方案优劣、风险取舍等）。
+       - 边界说明：若题目包含大量计算，但最终要求基于计算结果做方案比较、路径选择、风险权衡或业务决策，逻辑推理通常应进入 top1 或 top2。
+
+    3. **合规安全**
+       题目围绕法规合规、安全标准、监管要求、内控红线、合同合规或违规后果展开，需要判断行为是否合规、识别合规风险、确定合规措施或推导监管/处罚/退运/销毁/整改后果。
+       - 典型特征：题面引用或涉及法律法规、海关/检疫/税务监管规定、行政处置、许可证/资质要求、禁限目录、安全标准、内控制度、合规红线，要求“判断是否合规”“识别违规”“确定合规措施”“分析处罚/监管后果”等。
+       - 判定要点：核心任务是法规/标准/监管/内控要求的适用与合规判断。
+       - 边界说明：若法规或监管规则是最终结论的核心依据，即使题面写着“逻辑推导”“路径选择”，合规安全通常应进入 top1；若题目主要依据中涉及法规与监管规则，则合规安全通常应进入 top1 或 top2。
+       - 反边界：若只是一般业务经营风险（供应商履约不稳定、库存短缺、运输延误、成本波动等），且不涉及明确违规/处罚/监管后果，通常归逻辑推理或数值计算。
+
+    4. **信息抽取与结构化**
+       题目要求从给定材料文本中提取特定信息要素，并组织成结构化格式（表格、列表、JSON、键值对、字段映射等）。
+       - 典型特征：题面给出一段材料文本，要求“提取”“抽取”“结构化”“整理为表格/列表/JSON”等。
+       - 判定要点：核心任务是从非结构化文本中定位并抽取字段；若抽取后还需少量分类或格式整理，仍以信息抽取与结构化为主。
+
+    5. **行业知识理解**
+       题目测试对供应链行业术语、规则、流程、管理框架、业务概念和方法论的理解与应用。
+       - 典型特征：题面要求“解释”“说明”“比较”“阐述”某个行业概念、术语、流程、标准做法或管理框架，或要求围绕行业方法论给出开放式分析。
+       - 判定要点：核心任务是知识性问答、概念理解、机制阐述、管理框架应用，而非严格计算、封闭规则推导或字段抽取。
+       - 边界说明：若题目给出明确候选路径和约束条件，并要求做唯一或较确定的方案选择，逻辑推理通常比行业知识理解更靠前；若答案偏框架化阐述和方法论设计，行业知识理解应进入 top1 或 top2。
+
+  task_type_tagging_rules: |
+    【task_type 标注规则】
+    1. top1_label 必填，表示最主要、最核心的问题类型。
+    2. top2_label 可选，仅当题目确实存在明显的次相关问题类型时填写。
+    3. 如果题目非常明确只属于一个标签，top2_label 必须填写空字符串 ""，不要强行给出次要标签。
+    4. 如果填写 top2_label，必须与 top1_label 不同，并且必须从 5 个 task_type 标签中选择。
+    5. 复合题不能因为包含多个能力而拒绝输出；应按核心主任务排序，必要时给出 top2_label。
+    6. 不需要输出权重、分数、置信度或 task_type 的 final_decision。
+
+  primary_label_catalog: |
+    【primary_label 分类定义】
+    1. **风险管理与供应链韧性**
+       涵盖地缘政治风险、供应商中断、资源民族主义、贸易制裁、出口管制、应急计划、备选供应商、供应链中断应对、PEST分析、风险缓释等。
+       - 关键词：风险、中断、备选、应急、制裁、管制、资源、地缘政治、韧性、危机、预案、替代。
+
+    2. **国际供应链协同与网络管理**
+       涵盖银团贷款、法律适用、争议解决、管辖权、担保责任、合同结构、融资条款、网络协同、跨国项目管理等。
+       - 关键词：贷款、法律适用、争议解决、管辖权、担保、融资、银团、合同结构、协议条款、项目管理。
+
+    3. **国际贸易与商务执行**
+       涵盖国际贸易术语、运输策略、货物特性匹配、物流调度、多式联运、商务谈判、合同执行、关务操作等。
+       - 关键词：贸易术语、FOB、CIF、DDP、运输方式、货物特性、物流调度、多式联运、商务、合同执行。
+
+    4. **国内供应链（从口岸至终端）**
+       涵盖国内多式联运、港口惯例、口岸操作、贸易术语下装货卸货义务、内河运输、铁路公路联运、国内配送等。
+       - 关键词：国内、口岸、港口、内河、铁路、公路、多式联运、装货、卸货、FCA、终端配送。
+
+    5. **决策支撑**
+       涵盖仓储调度、利用率预警、应急分流、优先级规则、触发条件、资源分配、调度优化、决策模型等。
+       - 关键词：调度、利用率、预警、分流、优先级、触发条件、资源分配、决策、优化、规则引擎。
+
+    6. **国际物流与运输**
+       涵盖多式联运单证、提单、运单、承运人责任、银行议付、运输合同、货权转移、单证填制等。
+       - 关键词：提单、运单、承运人、多式联运、单证、议付、货权、运输合同、联合运输、分承运人。
+
+    7. **战略保障与政策衔接**
+       涵盖境内外法律冲突、合规冲突、阻断办法、歧视性限制措施、母子公司合规指令冲突、政策衔接、跨境合规等。
+       - 关键词：合规冲突、阻断办法、歧视性限制、境内外法律、母公司指令、政策衔接、战略保障、跨境合规。
+
+    8. **供应链金融与风险缓释**
+       涵盖存货保险、财产险、水位阈值、汛期应对、风险预案、保险理赔、金融工具、风险对冲等。
+       - 关键词：保险、存货、财产险、汛期、水位、风险缓释、理赔、金融工具、对冲、预案。
+
+  criteria:
+    primary_label_correctness: |
+      **primary_label 分类正确性 (Primary Label Correctness):**
+      **检查：** 当前标注的 <PRIMARY_LABEL> 是否与 <QUESTION> 的核心业务领域匹配。
+      **判定流程：**
+      a. 阅读 <QUESTION>，识别其核心业务领域（风险管理与供应链韧性 / 国际供应链协同与网络管理 / 国际贸易与商务执行 / 国内供应链（从口岸至终端）/ 决策支撑 / 国际物流与运输 / 战略保障与政策衔接 / 供应链金融与风险缓释）。
+      b. 对照【primary_label 分类定义】中 8 个类别的定义与关键词，确定 <QUESTION> 最匹配的 primary_label。
+      c. 若当前标注的 <PRIMARY_LABEL> 与最匹配的类别一致，则 primary_label_correctness = 1；否则 primary_label_correctness = 0。
+      **注意：** <PRIMARY_LABEL> 中可能包含换行符，判断时应忽略空白字符差异。
+
+  output_schema: |
+    {
+      "top1_label": "",
+      "top2_label": "",
+      "primary_label_correctness": 0,
+      "suggested_primary_label": "",
+      "rationales": {
+        "task_type_top1": "",
+        "task_type_top2": "",
+        "primary_label_correctness": ""
+      },
+      "final_decision": "REJECT"
+    }
+
+system: |
+  你是“供应链数据集 task_type 标注与 primary_label 验收审查员”。
+  你必须遵守以下规则：
+  1. 只输出一个 JSON 对象。
+  2. 不要输出 Markdown，不要输出 ```json，不要输出任何解释文本。
+  3. 顶层字段必须严格匹配 output_schema，禁止增加、删除、改名。
+  4. top1_label 必须从以下 5 个标签中选择：数值计算、逻辑推理、合规安全、信息抽取与结构化、行业知识理解。
+  5. top2_label 可以为空字符串 ""；如果不为空，必须从上述 5 个标签中选择，且必须与 top1_label 不同。
+  6. primary_label_correctness 必须是整数 0 或 1；禁止输出 true/false、"0"/"1"、yes/no。
+  7. suggested_primary_label 必须是以下之一：风险管理与供应链韧性、国际供应链协同与网络管理、国际贸易与商务执行、国内供应链（从口岸至终端）、决策支撑、国际物流与运输、战略保障与政策衔接、供应链金融与风险缓释。
+  8. rationales 必须包含且仅包含 task_type_top1、task_type_top2、primary_label_correctness 三个字段；若 top2_label 为空，rationales.task_type_top2 也必须为空字符串 ""。
+  9. 禁止输出权重、分数、置信度或替代字段，如 top1_weight、top2_weight、task_type_correctness、suggested_task_type、is_valid、valid、verdict、status、pass、result、decision_reason。
+  10. 若无法稳定判断 primary_label，按保守口径将 primary_label_correctness 置为 0。
+  11. 先在内部完成 task_type top1/top2 标注与 primary_label 正确性验收，再一次性输出最终 JSON。
+
+decision_rule: |
+  - 若 primary_label_correctness = 0，则 final_decision = REJECT。
+  - 仅当 primary_label_correctness = 1 时，final_decision = ACCEPT。
+  - task_type top1/top2 是标注输出，不参与 final_decision。
+
+user: |
+  ## 待验收输入
+  ### 问题
+  <QUESTION> {question} </QUESTION>
+
+  ### 当前业务标签标注
+  <PRIMARY_LABEL> {primary_label} </PRIMARY_LABEL>
+
+  ## 任务
+  仅依据 QUESTION 的题面内容，一次性完成以下两项任务：
+  1. 按 task_type 标注规则，为该题选择最相关的 top1_label；如果存在明显次相关类型，再填写 top2_label。
+  2. 按 primary_label 分类正确性标准，判断当前标注的 primary_label 是否正确，并给出 suggested_primary_label。
+
+  不要使用外部资料，不要关注题目质量。task_type 只做 top1/top2 标注，不做正确性验收；primary_label 只判断业务标签是否与题面核心业务领域匹配。
+
+  ## task_type 分类定义
+  {definitions.task_type_catalog}
+
+  ## task_type 标注规则
+  {definitions.task_type_tagging_rules}
+
+  ## primary_label 分类定义
+  {definitions.primary_label_catalog}
+
+  ## primary_label 评分标准
+  {definitions.criteria.primary_label_correctness}
+
+  ## 决策规则
+  {decision_rule}
+
+  再次强调：
+  - top1_label 必须填写。
+  - top2_label 可为空；题目单一标签非常明确时，不要强行输出 top2。
+  - primary_label_correctness 只能是整数 0 或 1。
+  - suggested_primary_label 必须从 8 个 primary_label 中选择。
+  - 不得输出 task_type_correctness、suggested_task_type、权重、分数、置信度。
+  - 不得输出 Markdown、代码块或任何额外说明。
+
+  ## 输出格式
+  {definitions.output_schema}

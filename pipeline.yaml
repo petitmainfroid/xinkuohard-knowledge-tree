@@ -1,0 +1,250 @@
+# kuohard 总控配置
+#
+# 设计目的：
+# 1. 统一管理扩样、质量审核、难度筛选三个阶段的模型、参数、并发量。
+# 2. API key / endpoint 仍然建议放在 .env，不要写进这个文件。
+# 3. 所有相对路径默认相对 kuohard 目录。
+
+env_file: ".env"
+
+paths:
+  # 扩样使用的 seed 题库。
+  # 默认使用大目录 hard/ 下已经筛出的难题。
+  seed_input: "../hard/hard_questions-615_with_question_type.jsonl"
+
+  # 扩样使用的错因/分歧分析数据，需要能通过 sft_id 和 seed_input 对齐。
+  factor_input: "../hard/disagreement_factors_deepseek_v4_flash/disagreement_factors.jsonl"
+
+  # 所有阶段输出统一放到这里。
+  runs_dir: "runs_choice"
+
+pipeline:
+  # 运行方式：
+  # - full：沿用单次全流程，先扩完全部，再审全部，再跑难度。
+  # - batch：按批次目录运行，例如每批扩样 100 条。
+  mode: "batch"
+
+  # 每个批次使用多少条 seed。最终候选题数量约为：
+  # batch_size * expand.blueprints_per_seed
+  batch_size: 100
+
+  # 最多跑多少个批次；0 表示按 seed 数据全量切批。
+  batch_count: 0
+
+  # 批次输出根目录。
+  batch_root: "runs_choice/batches"
+
+  # 如果某个阶段已有成功状态，是否跳过。
+  resume: true
+
+  # 批次全部跑完后是否合并总结果。
+  merge_outputs: true
+
+expand:
+  # 是否执行扩样阶段。
+  enabled: true
+
+  # 扩样模块目录。
+  module_dir: "modules/01_expand_kuoyang1"
+
+  # 扩样模型：用于生成 blueprint 和候选题。
+  model: "deepseek-v4-pro"
+  models:
+    - "deepseek-v4-pro"
+    - "kimi/kimi-k2.6"
+    - "gemini-3.5-flash-thinking"
+
+  # 扩样模式：
+  # - role_examples：使用“人物模板 + 实例题目 + seed错因”直接生成候选题。
+  # - blueprint：旧版两段式 blueprint -> candidate。
+  expansion_mode: "role_examples"
+
+  # role_examples 模式使用的人物模板与实例题目集合。
+  role_examples: "data/role_examples.supply_chain_jd.jsonl"
+
+  # 抽取多少条 seed 进行扩样。
+  count: 10
+
+  # 每条 seed 生成多少个 blueprint；通常 1-3。
+  blueprints_per_seed: 1
+  questions_per_request: 5
+
+  # Question forms to generate in expansion.
+  # Candidate estimate per batch =
+  # batch_size * len(models) * sum(requests_per_seed * questions_per_request).
+  # Current full-data estimate: 334 seeds * 3 models * (5 single + 5 multi) = 10020 raw candidates.
+  question_types:
+    - name: "single_choice"
+      objective_kind: "single_choice"
+      option_count_min: 6
+      option_count_max: 8
+      requests_per_seed: 1
+      questions_per_request: 5
+    - name: "multi_select"
+      objective_kind: "multi_select"
+      option_count_min: 4
+      option_count_max: 6
+      requests_per_seed: 1
+      questions_per_request: 5
+
+  per_model_concurrency: 20
+
+  # 生成随机性。越高越发散，越低越稳定。
+  temperature: 0.7
+
+  # nucleus sampling 参数。通常 0.8-0.95。
+  top_p: 0.9
+
+  # 单次扩样请求最大输出 token。
+  max_tokens: 32768
+
+  # 单次请求超时时间，单位秒。
+  timeout: 900
+
+  # 失败重试次数。
+  retries: 2
+
+  # 如果你的代理 /models 不稳定，可以设为 true 跳过模型列表检查。
+  skip_model_check: true
+
+  # 如果某些扩样请求多次返回不合规格式，记录到 .errors.jsonl 后继续下游。
+  # 已成功写出的候选不会丢；适合 1 万条批量生产，避免少量坏返回阻断整批。
+  allow_request_errors: true
+
+  # 如果 true，会覆盖已有扩样输出。
+  overwrite: false
+
+  # 扩样输出文件。
+  output: "runs_choice/01_expand/hard_question_candidates.jsonl"
+
+answer_verify:
+  # Verify and stabilize generated correct_options before quality review.
+  enabled: true
+  input: "runs_choice/01_expand/hard_question_candidates.jsonl"
+  output: "runs_choice/015_answer_verify/accepted_with_answers.jsonl"
+  rejected_output: "runs_choice/015_answer_verify/rejected_answer_keys.jsonl"
+  error_output: "runs_choice/015_answer_verify/error_answer_keys.jsonl"
+  model: "deepseek-v4-flash"
+  concurrency: 4
+  max_tokens: 2048
+  timeout: 180
+  retries: 2
+  temperature: 0.0
+  max_question_chars: 8000
+  skip_model_check: true
+  limit: 0
+  verify_invalid_local: false
+  allow_errors: false
+
+quality:
+  # 是否执行质量审核阶段。
+  enabled: true
+
+  # 推荐使用轻量 question-only 审核模块。
+  module_dir: "modules/02_quality_shenhe"
+
+  # 输入通常接 expand.output。
+  input: "runs_choice/015_answer_verify/accepted_with_answers.jsonl"
+
+  # 质量审核输出目录。
+  output_dir: "runs_choice/02_quality"
+
+  # Stage0：能力维度分类模型。
+  stage0:
+    model: "deepseek-v4-flash"
+    concurrency: 20
+    max_tokens: 32768
+    timeout: 240
+
+  # Stage1：按能力维度进行题目质量验收的模型。
+  stage1:
+    model: "gpt-5.5"
+    concurrency: 20
+    max_tokens: 32768
+    timeout: 240
+
+  # Stage0 / Stage1 共用失败重试次数。
+  retries: 2
+
+normalize_for_difficulty:
+  # 是否在质量审核后生成难度筛选输入文件。
+  # 建议开启，因为难度筛选脚本用 sft_id 做断点续跑和合并。
+  enabled: true
+
+  # 输入通常是质量审核通过后的去重文件。
+  input: "runs_choice/02_quality/final/accepted_dedup.jsonl"
+
+  # 输出给难度筛选阶段使用。
+  output: "runs_choice/02_quality/accepted_for_difficulty.jsonl"
+
+  # 如果原始行没有 sft_id，就按这个优先级补一个稳定 ID。
+  id_priority:
+    - "sft_id"
+    - "row_id"
+    - "candidate_key"
+    - "generated_id"
+
+difficulty:
+  # 是否执行难度筛选阶段。
+  enabled: true
+
+  # 难度筛选模块目录。
+  module_dir: "modules/03_difficulty_fencneg"
+
+  # 输入通常接 normalize_for_difficulty.output。
+  input: "runs_choice/02_quality/accepted_for_difficulty.jsonl"
+
+  # 难度筛选输出目录。
+  output: "runs_choice/03_difficulty"
+
+  # GT / 强模型答案生成模型。
+  gt_model: "gpt-5.5"
+
+  # 被测模型答案生成模型。
+  qwen_model: "qwen3.5-35b-a3b"
+
+  # judge 模型：负责判断 GPT5-5 和 Qwen 答案差距。
+  judge_model: "deepseek-v4-flash"
+
+  # GPT5-5 / Qwen 回答最大 token。长题建议保留 32768。
+  answer_max_tokens: 32768
+
+  # judge 输出最大 token。
+  judge_max_tokens: 32768
+
+  # 每多少条答案落盘一次。
+  answer_batch_size: 5
+
+  # GPT5-5 答案生成并发。
+  gt_answer_concurrency: 20
+
+  # Qwen 答案生成并发。
+  qwen_answer_concurrency: 1
+
+  qwen_helper:
+    enabled: true
+    base_url_env: "DEEPSEEK_BASE_URL"
+    api_key_env: "DEEPSEEK_API_KEY"
+    model: "qwen3.5-35b-a3b"
+    concurrency: 40
+
+  # judge 并发批大小。
+  judge_batch_size: 20
+
+  # API 请求超时，单位秒。
+  timeout: 900
+  stalled_timeout: 900
+  answer_wall_timeout: 900
+
+  # objective 严格匹配任务里的差异阈值。
+  # 注意：主观题 hard/easy 当前核心规则仍是 qwen_score < 40。
+  threshold: 15
+
+  # 是否重跑已有错误记录。
+  retry_errors: false
+
+  # 调试时可跳过答案生成，只跑已有 answers_001.jsonl 的 judge。
+  skip_answers: false
+
+  # 调试时可只生成答案，不跑 judge。
+  skip_judge: false

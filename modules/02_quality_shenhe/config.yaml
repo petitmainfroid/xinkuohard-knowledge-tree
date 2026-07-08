@@ -1,0 +1,33 @@
+base_url: "http://10.140.158.149:10001/v1/chat/completions"
+
+api_key_env:
+  - DEEPSEEK_API_KEY
+  - API_KEY
+  - OPENAI_API_KEY
+  - KIMI_API_KEY
+
+models:
+  stage0: "deepseek-v4-flash"
+  stage1: "gpt-5.5"
+
+concurrency:
+  stage0: 20
+  stage1: 20
+
+request:
+  max_tokens:
+    stage0: 2200
+    stage1: 2200
+  timeout:
+    stage0: 240
+    stage1: 240
+  retries: 2
+
+prompts:
+  stage0: "prompts/stage0/task_type_only.yaml"
+  categories:
+    logical_reasoning: "prompts/stage1/logical_reasoning/question_acceptance.yaml"
+    numeric_calculation: "prompts/stage1/numeric_calculation/question_acceptance.yaml"
+    compliance_safety: "prompts/stage1/compliance_safety/question_acceptance.yaml"
+    information_extraction: "prompts/stage1/information_extraction/question_acceptance.yaml"
+    industry_knowledge_understanding: "prompts/stage1/industry_knowledge_understanding/question_acceptance.yaml"

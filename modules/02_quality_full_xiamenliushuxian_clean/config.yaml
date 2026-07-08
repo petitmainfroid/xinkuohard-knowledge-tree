@@ -1,0 +1,54 @@
+base_url: "http://35.220.164.252:3888/v1/chat/completions"
+api_key_env:
+  - API_KEY
+  - OPENAI_API_KEY
+  - KIMI_API_KEY
+
+models:
+  stage0: "deepseek-v4-flash"
+  stage1: "gpt-5.5"
+  pre_evidence_quality: "deepseek-v4-flash"
+  pre_question_evidence: "deepseek-v4-flash"
+  law_timeliness: "qwen-max"
+
+concurrency:
+  stage0: 20
+  stage1: 20
+  pre_evidence_quality: 20
+  pre_question_evidence: 20
+  law_timeliness: 20
+
+request:
+  max_tokens:
+    stage0: 2200
+    stage1: 2200
+    pre_evidence_quality: 2200
+    pre_question_evidence: 2200
+    law_timeliness: 2200
+  timeout:
+    stage0: 240
+    stage1: 240
+    pre_evidence_quality: 240
+    pre_question_evidence: 240
+    law_timeliness: 240
+  retries: 2
+
+prompts:
+  stage0: "prompts/stage0/task_type_primary_label.yaml"
+  pre_evidence_quality: "prompts/evidence_quality.yaml"
+  pre_question_evidence: "prompts/stage0/question_evidence_validation.yaml"
+  law_timeliness: "prompts/law_timeliness_validation.yaml"
+  categories:
+    logical_reasoning: "prompts/stage1/logical_reasoning/question_acceptance.yaml"
+    numeric_calculation: "prompts/stage1/numeric_calculation/question_acceptance.yaml"
+    compliance_safety: "prompts/stage1/compliance_safety/question_acceptance.yaml"
+    information_extraction: "prompts/stage1/information_extraction/question_acceptance.yaml"
+    industry_knowledge_understanding: "prompts/stage1/industry_knowledge_understanding/question_acceptance.yaml"
+
+filters:
+  evidence_quality:
+    min_quality_score: 5
+    min_information_richness: 3
+    min_domain_professionalism: 3
+    require_can_generate_questions: true
+    require_has_scenario: true

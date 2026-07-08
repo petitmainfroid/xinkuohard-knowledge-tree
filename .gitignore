@@ -1,0 +1,21 @@
+.env
+**/.env
+*.log
+*.tmp
+__pycache__/
+**/__pycache__/
+*.pyc
+
+# Large/generated run artifacts
+runs/
+runs_choice/
+**/runs/
+**/runs_choice/
+**/_chunks/
+
+# Local datasets and generated JSONL outputs
+*.jsonl
+*.zip
+
+# Keep public docs/schemas/examples explicit
+!knowledge_tree/examples/*.jsonl

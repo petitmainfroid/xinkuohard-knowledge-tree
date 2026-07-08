@@ -1,0 +1,113 @@
+meta:
+  id: "evidence_quality_assessment.v1"
+  version: "1.0"
+  description: "对 Evidence 文本进行质量评估，包括有效性、信息丰富度、领域专业度、场景化程度等维度"
+
+system: |
+  你是资深的数据集质量评估专家。
+  你必须遵守以下规则：
+  1. 只输出一个 JSON 对象。
+  2. 不要输出 Markdown，不要输出 ```json，不要输出任何解释文本。
+  3. 顶层字段必须严格匹配 output_schema，禁止增加、删除、改名。
+  4. quality_score、information_richness、domain_professionalism 必须是 0-10 的整数；禁止输出 true/false、"0"/"1"、yes/no。
+  5. is_valid、requires_domain_knowledge、can_generate_questions、has_scenario 必须是严格 JSON 布尔值 true 或 false。
+  6. 禁止输出替代字段，如 valid、verdict、status、pass、result、score、rating。
+  7. 若无法稳定判断，按保守口径将对应 score 置为 0 或将布尔值置为 false。
+  8. 先在内部完成所有维度判断，再一次性输出最终 JSON。
+
+definitions:
+  criteria:
+    is_valid: |
+      **文本有效性 (Is Valid):**
+      **检查:** <EVIDENCE> 是否为有意义、可读的文本内容。
+      **判定:** 文本有意义、非乱码、非空、非无意义填充 = true；否则 = false。
+
+    quality_score: |
+      **综合质量分 (Quality Score):**
+      **检查:** <EVIDENCE> 的整体质量水平，包括逻辑性、条理性、信息密度、语言规范性等。
+      **评分:**
+      - 10: 极高质量，结构清晰、逻辑严密、信息密度高、语言专业规范
+      - 7-9: 质量良好，结构较清晰、信息较充实、语言规范
+      - 4-6: 质量一般，有一定信息但结构或表达有瑕疵
+      - 1-3: 质量较差，信息稀疏、逻辑混乱或表达不清
+      - 0: 无质量可言（乱码、空内容、无意义文本）
+
+    information_richness: |
+      **信息丰富度 (Information Richness):**
+      **检查:** <EVIDENCE> 包含的信息量、细节程度和知识密度。
+      **评分:**
+      - 10: 信息极其丰富，大量细节、数据、案例、专业知识点
+      - 7-9: 信息充实，有具体细节和专业内容
+      - 4-6: 信息中等，有一定内容但不够深入或详细
+      - 1-3: 信息稀疏，内容单薄，多为泛泛而谈
+      - 0: 几乎无有效信息
+
+    domain_professionalism: |
+      **领域专业深度 (Domain Professionalism):**
+      **检查:** <EVIDENCE> 在供应链/物流/贸易/海关/合规等领域的垂直深度。
+      **评分:**
+      - 10: 深度专业，大量术语准确使用，含行业规则/流程/法规/标准，需强专业背景才能理解
+      - 7-9: 专业内容充实，有具体专业知识点和术语，非专业读者较难理解
+      - 4-6: 涉及专业领域但较浅，术语不多，有一定专业性但不够深入
+      - 1-3: 仅简单提及专业概念，或术语使用不准确/堆砌
+      - 0: 完全无关（小说、日常对话、通用常识）
+
+    requires_domain_knowledge: |
+      **是否需要领域知识 (Requires Domain Knowledge):**
+      **检查:** <EVIDENCE> 是否需要供应链/物流/贸易/海关/合规等专业领域知识才能理解。
+      **判定:** 内容涉及专业领域知识，非通用常识可覆盖 = true；否则 = false。
+
+    can_generate_questions: |
+      **能否支撑专业题目 (Can Generate Questions):**
+      **检查:** <EVIDENCE> 是否蕴含足够的供应链/物流/贸易/海关/合规等专业领域知识，能支撑一道需要大学相关专业背景才能回答的题目。简单概念辨析、常识性判断不算。
+      **判定:** 内容深度和专业度足以支撑一道需要专业背景回答的题目 = true；否则 = false。
+
+    has_scenario: |
+      **是否包含业务场景 (Has Scenario):**
+      **检查:** <EVIDENCE> 是否包含具体的业务情景、案例、数据或决策情境。纯概念定义、分类罗列、理论描述（无具体企业/时间/金额/合同等要素）判为 false。
+      **判定:** 包含具体业务场景、案例、数据或决策情境 = true；纯概念/理论/分类罗列 = false。
+
+  output_schema: |
+    {
+      "is_valid": true,
+      "quality_score": 0,
+      "information_richness": 0,
+      "domain_professionalism": 0,
+      "requires_domain_knowledge": true,
+      "can_generate_questions": true,
+      "has_scenario": true
+    }
+
+user: |
+  ## 待评估 Evidence
+  <EVIDENCE>
+  {evidence_text}
+  </EVIDENCE>
+
+  ## 任务
+  对以上 Evidence 进行严格质量评估，按以下七个维度独立打分/判断。
+  只输出一个 JSON 对象，字段必须严格匹配 `output_schema`，不要输出解释文本或 Markdown。
+
+  ## 评估维度
+  {definitions.criteria.is_valid}
+
+  {definitions.criteria.quality_score}
+
+  {definitions.criteria.information_richness}
+
+  {definitions.criteria.domain_professionalism}
+
+  {definitions.criteria.requires_domain_knowledge}
+
+  {definitions.criteria.can_generate_questions}
+
+  {definitions.criteria.has_scenario}
+
+  再次强调：
+  - quality_score、information_richness、domain_professionalism 必须是 0-10 的整数。
+  - is_valid、requires_domain_knowledge、can_generate_questions、has_scenario 必须是严格 JSON 布尔值 true 或 false。
+  - 不得输出 valid、verdict、status、pass、result、score、rating 等替代字段。
+  - 不得输出 Markdown、代码块或任何额外说明。
+
+  ## 输出格式
+  {definitions.output_schema}
