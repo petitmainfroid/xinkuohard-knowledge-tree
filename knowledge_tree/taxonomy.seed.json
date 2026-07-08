@@ -1,0 +1,78 @@
+{
+  "taxonomy_id": "supply-chain-taxonomy-v1",
+  "name": "Supply Chain Knowledge Taxonomy",
+  "version": "1.0.0",
+  "description": "Seed taxonomy for knowledge-assisted generation and DeepSeek v4 Flash validation.",
+  "nodes": [
+    {
+      "id": "procurement",
+      "label": "Procurement",
+      "description": "Sourcing, purchase orders, supplier quotations, contract terms, and purchasing controls.",
+      "aliases": ["sourcing", "purchasing"],
+      "children": [
+        {
+          "id": "procurement.po_control",
+          "label": "Purchase Order Control",
+          "description": "PO approval, release, modification, matching, and exception handling.",
+          "knowledge_ids": ["SC-PROC-0001"]
+        },
+        {
+          "id": "procurement.supplier_selection",
+          "label": "Supplier Selection",
+          "description": "Supplier scoring, quotation comparison, risk gates, and award decisions."
+        }
+      ]
+    },
+    {
+      "id": "inventory",
+      "label": "Inventory",
+      "description": "Stock planning, replenishment, safety stock, cycle counting, and service-level tradeoffs.",
+      "children": [
+        {
+          "id": "inventory.replenishment",
+          "label": "Replenishment",
+          "description": "Reorder point, reorder quantity, lead time demand, and shortage decisions.",
+          "knowledge_ids": ["SC-INV-0001"]
+        },
+        {
+          "id": "inventory.abc",
+          "label": "ABC Classification",
+          "description": "Inventory segmentation by value, volume, volatility, or business criticality."
+        }
+      ]
+    },
+    {
+      "id": "logistics",
+      "label": "Logistics",
+      "description": "Transportation mode selection, routing, delivery commitments, freight cost, and delay handling.",
+      "children": [
+        {
+          "id": "logistics.mode_selection",
+          "label": "Mode Selection",
+          "description": "Tradeoff between cost, transit time, risk, and service commitment.",
+          "knowledge_ids": ["SC-LOG-0001"]
+        }
+      ]
+    },
+    {
+      "id": "planning",
+      "label": "Planning",
+      "description": "Demand planning, supply planning, S&OP, capacity, and exception management."
+    },
+    {
+      "id": "warehousing",
+      "label": "Warehousing",
+      "description": "Receiving, putaway, picking, packing, shipping, storage strategy, and warehouse accuracy."
+    },
+    {
+      "id": "supplier_management",
+      "label": "Supplier Management",
+      "description": "Supplier performance, development, quality, delivery, and risk controls."
+    },
+    {
+      "id": "risk_compliance",
+      "label": "Risk and Compliance",
+      "description": "Regulatory, sanctions, safety, quality, audit, and business continuity controls."
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/petitmainfroid/xinkuohard-knowledge-tree/schemas/knowledge_card.schema.json",
+  "title": "Supply Chain Knowledge Card",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "knowledge_id",
+    "domain",
+    "process",
+    "scenario",
+    "rule_text",
+    "required_parameters",
+    "answer_logic",
+    "question_constraints"
+  ],
+  "properties": {
+    "knowledge_id": {
+      "type": "string",
+      "pattern": "^SC-[A-Z0-9]+-[0-9]{4}$",
+      "description": "Stable id for retrieval, provenance, and validation."
+    },
+    "domain": {
+      "type": "string",
+      "description": "Top-level supply-chain domain, such as procurement, inventory, logistics, planning, warehousing, supplier_management, risk_compliance, or finance."
+    },
+    "process": {
+      "type": "string",
+      "description": "Specific process under the domain."
+    },
+    "scenario": {
+      "type": "string",
+      "description": "Concrete business situation where the rule applies."
+    },
+    "role_context": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Roles likely to use this knowledge, for example demand planner, procurement manager, or warehouse supervisor."
+    },
+    "rule_text": {
+      "type": "string",
+      "minLength": 20,
+      "description": "Normative rule, formula, or decision standard."
+    },
+    "required_parameters": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "description"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "allowed_values": {
+            "type": "array",
+            "items": {
+              "type": ["string", "number", "boolean"]
+            }
+          },
+          "example": {
+            "type": ["string", "number", "boolean", "null"]
+          }
+        }
+      },
+      "description": "Parameters that must be present or explicitly derivable for a closed question."
+    },
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Boundary cases that can change the rule or make a question invalid."
+    },
+    "answer_logic": {
+      "type": "string",
+      "minLength": 10,
+      "description": "Deterministic answer derivation method."
+    },
+    "question_constraints": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      },
+      "description": "Constraints that generated questions must satisfy to be closed and verifiable."
+    },
+    "difficulty_hooks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Ways to make a question harder without making it ambiguous."
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["internal", "public_web", "jd_derived", "manual", "paper", "standard"]
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "retrieved_at": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "version": {
+      "type": "string",
+      "default": "1.0.0"
+    },
+    "updated_at": {
+      "type": "string"
+    }
+  }
+}

@@ -92,3 +92,26 @@
   - model distribution: 3350 gemini-3.5-flash-thinking, 3330 deepseek-v4-pro, 3320 kimi/kimi-k2.6
 - To cross the exact 10000-row target, a small supplement was generated on batch_0004 with request index `r1` for two seeds. The frozen file contains 9980 original `r0` rows and 20 supplemental `r1` rows.
 - The full funnel remains resumable. During this snapshot, `batch_0002` quality review was still running in the background, while `batch_0003` and `batch_0004` had raw expansion outputs ready for downstream answer verification, quality review, and difficulty filtering.
+
+## 2026-07-08 Public Repo and Knowledge-Tree Plan
+
+- Initialized `xinkuohard` as an independent public-safe Git repository.
+- Created and pushed the public baseline on `main`:
+  - `https://github.com/petitmainfroid/xinkuohard-knowledge-tree`
+- Started the knowledge-tree assisted generation plan on branch `F001-knowledge-schema`.
+- Added `knowledge_feature_list.json` to track knowledge-tree nodes separately from the existing batch-pipeline feature list.
+- Added the F001 knowledge contract:
+  - `knowledge_tree/schemas/knowledge_card.schema.json`
+  - `knowledge_tree/schemas/taxonomy.schema.json`
+  - `knowledge_tree/taxonomy.seed.json`
+  - `knowledge_tree/examples/supply_chain_knowledge_cards.sample.jsonl`
+  - `docs/knowledge_tree_harness_design.md`
+- F001 intent:
+  - make generation, reflection repair, and DeepSeek v4 Flash validation share the same domain-rule contract;
+  - reduce failures from `non_open_endedness_score=0` and `parameter_completeness_score=0`;
+  - keep model endpoints tool-call agnostic by allowing programmatic retrieval before prompt construction.
+- F001 verification:
+  - parsed `knowledge_feature_list.json`;
+  - parsed both JSON schemas;
+  - parsed `taxonomy.seed.json`;
+  - parsed 3 sample JSONL knowledge cards and confirmed the required card fields are present.

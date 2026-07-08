@@ -1,0 +1,107 @@
+{
+  "project": "Supply-chain knowledge-tree assisted hard-question generation",
+  "objective": "Add a domain knowledge tree, retrieval interface, reflection repair step, and DeepSeek v4 Flash validation step so generated hard questions become more closed, parameter-complete, and verifiable.",
+  "branch_policy": "Each completed node is committed and pushed to a new F00X-* branch.",
+  "features": [
+    {
+      "id": "F001",
+      "name": "Define knowledge tree schemas",
+      "status": "done",
+      "branch": "F001-knowledge-schema",
+      "acceptance_criteria": [
+        "Knowledge card JSON schema exists and parses as valid JSON.",
+        "Taxonomy JSON schema exists and parses as valid JSON.",
+        "Seed taxonomy and sample knowledge-card JSONL conform to the intended fields.",
+        "Agent notes explain how the knowledge tree will be used by later pipeline stages."
+      ]
+    },
+    {
+      "id": "F002",
+      "name": "Build seed supply-chain taxonomy and knowledge-card corpus",
+      "status": "todo",
+      "branch": "F002-seed-corpus",
+      "acceptance_criteria": [
+        "Create an initial curated corpus of supply-chain knowledge cards.",
+        "Cover procurement, inventory, logistics, planning, supplier management, warehousing, and risk/compliance.",
+        "Include enough rule, parameter, exception, and answer-logic detail to support closed-form question generation."
+      ]
+    },
+    {
+      "id": "F003",
+      "name": "Implement local knowledge index builder",
+      "status": "todo",
+      "branch": "F003-knowledge-index",
+      "acceptance_criteria": [
+        "Build a resumable index from JSONL knowledge cards.",
+        "Support deterministic lexical retrieval as the baseline.",
+        "Emit retrieval diagnostics so poor matches can be inspected."
+      ]
+    },
+    {
+      "id": "F004",
+      "name": "Add retrieval tool interface",
+      "status": "todo",
+      "branch": "F004-retrieval-tool",
+      "acceptance_criteria": [
+        "Expose a callable retrieval function for generation and validation stages.",
+        "Return compact knowledge packs with card ids, rules, required parameters, exceptions, and answer logic.",
+        "Work even when the model endpoint does not support native tool calling by doing programmatic pre-fetch."
+      ]
+    },
+    {
+      "id": "F005",
+      "name": "Inject retrieved knowledge into expansion prompts",
+      "status": "todo",
+      "branch": "F005-knowledge-conditioned-expansion",
+      "acceptance_criteria": [
+        "Expansion prompts receive relevant knowledge packs before generating questions.",
+        "Generated questions must bind required parameters from selected knowledge cards.",
+        "The output metadata records the knowledge card ids used for each question."
+      ]
+    },
+    {
+      "id": "F006",
+      "name": "Add reflection repair for closure and parameter completeness",
+      "status": "todo",
+      "branch": "F006-reflection-repair",
+      "acceptance_criteria": [
+        "Detect likely open-endedness and missing-parameter failures before quality review.",
+        "Ask the generation model to repair the question using the same knowledge pack.",
+        "Keep both original and repaired text for auditability."
+      ]
+    },
+    {
+      "id": "F007",
+      "name": "Add DeepSeek v4 Flash knowledge validation",
+      "status": "todo",
+      "branch": "F007-deepseek-knowledge-validation",
+      "acceptance_criteria": [
+        "DeepSeek v4 Flash validates generated questions against retrieved knowledge cards.",
+        "Validation checks closed answer space, parameter completeness, rule consistency, and answer-key support.",
+        "Accepted/rejected files and summaries are resumable."
+      ]
+    },
+    {
+      "id": "F008",
+      "name": "Wire knowledge stages into the batch pipeline",
+      "status": "todo",
+      "branch": "F008-pipeline-integration",
+      "acceptance_criteria": [
+        "The knowledge retrieval, reflection, and validation stages can be enabled from pipeline.yaml.",
+        "Existing expansion, quality review, answer verification, and difficulty filtering continue to work.",
+        "Dry-run shows the new commands and output paths."
+      ]
+    },
+    {
+      "id": "F009",
+      "name": "Measure pass-rate uplift",
+      "status": "todo",
+      "branch": "F009-uplift-evaluation",
+      "acceptance_criteria": [
+        "Run a controlled sample comparing baseline generation versus knowledge-assisted generation.",
+        "Report impact on non_open_endedness_score and parameter_completeness_score failures.",
+        "Summarize cost, latency, and recommended production settings."
+      ]
+    }
+  ]
+}
