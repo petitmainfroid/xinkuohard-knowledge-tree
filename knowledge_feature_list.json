@@ -51,7 +51,7 @@
     {
       "id": "F005",
       "name": "Inject retrieved knowledge into expansion prompts",
-      "status": "todo",
+      "status": "done",
       "branch": "F005-knowledge-conditioned-expansion",
       "acceptance_criteria": [
         "Expansion prompts receive relevant knowledge packs before generating questions.",

@@ -100,3 +100,27 @@ python .\evaluate_blueprint_candidates.py --input .\outputs\hard_question_candid
 ```
 
 输出里的 `gpt5_5`、`qwen`、`eval`、`error` 字段由原项目代码生成，方便和旧实验结果按同一口径对比。
+
+## Knowledge-Conditioned Expansion
+
+F005 adds optional retrieval from the local supply-chain knowledge tree before expansion prompts are sent to a model.
+
+Dry-run without model calls:
+
+```powershell
+python .\hard_question_pipeline.py --dry-run --count 1 --expansion-mode role_examples --questions-per-request 2 --question-form single_choice --option-count-min 6 --option-count-max 8 --knowledge-retrieval --knowledge-top-k 2
+```
+
+Production generation can add the same flags:
+
+```powershell
+python .\hard_question_pipeline.py --count 1 --expansion-mode role_examples --knowledge-retrieval --knowledge-top-k 3
+```
+
+When enabled, the prompt receives `supply_chain_knowledge_pack`. Each output row records:
+
+- `knowledge_retrieval`
+- `knowledge_card_ids`
+- `knowledge_pack`, only when `--include-source-fields` is enabled
+
+The knowledge pack is a domain boundary: generated questions should explicitly include relevant required parameters, respect exceptions, and keep answers derivable from the selected cards' `answer_logic`.

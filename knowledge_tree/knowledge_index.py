@@ -14,14 +14,77 @@ from typing import Any
 DEFAULT_CARD_GLOB = "knowledge_tree/cards/*.jsonl"
 DEFAULT_INDEX_PATH = "knowledge_tree/index/supply_chain_seed_index.json"
 
+STOPWORDS = {
+    "a",
+    "an",
+    "and",
+    "are",
+    "as",
+    "at",
+    "be",
+    "by",
+    "for",
+    "from",
+    "if",
+    "in",
+    "is",
+    "it",
+    "of",
+    "on",
+    "or",
+    "the",
+    "to",
+    "with",
+}
+
+ZH_QUERY_EXPANSIONS = {
+    "采购": ["procurement", "purchase", "purchasing", "sourcing"],
+    "供应商": ["supplier"],
+    "报价": ["quotation", "quote"],
+    "发票": ["invoice"],
+    "订单": ["order", "purchase_order"],
+    "库存": ["inventory", "stock"],
+    "补货": ["replenishment", "reorder"],
+    "安全库存": ["safety_stock"],
+    "再订货": ["reorder"],
+    "预测": ["forecast", "forecasting"],
+    "需求": ["demand"],
+    "计划": ["planning", "plan"],
+    "产能": ["capacity"],
+    "仓库": ["warehouse", "warehousing"],
+    "拣货": ["picking"],
+    "盘点": ["cycle_count"],
+    "物流": ["logistics"],
+    "运输": ["transportation", "freight"],
+    "运费": ["freight", "transport_cost"],
+    "空运": ["air_freight"],
+    "时效": ["deadline", "transit_time", "delivery"],
+    "交付": ["delivery"],
+    "准时": ["on_time"],
+    "合规": ["compliance"],
+    "风控": ["risk"],
+    "风险": ["risk"],
+    "放行": ["release"],
+    "许可证": ["license"],
+    "制裁": ["restricted_party", "screening"],
+    "成本": ["cost"],
+    "到岸": ["landed_cost"],
+    "权重": ["weighted", "weight"],
+    "评分": ["score", "scoring"],
+}
+
 
 def tokenize(text: str) -> list[str]:
     """Tokenize mixed English/Chinese text without external dependencies."""
     text = text.lower()
-    ascii_terms = re.findall(r"[a-z0-9_]+", text)
+    ascii_terms = [term for term in re.findall(r"[a-z0-9_]+", text) if term not in STOPWORDS]
     cjk_chars = re.findall(r"[\u4e00-\u9fff]", text)
     cjk_bigrams = [a + b for a, b in zip(cjk_chars, cjk_chars[1:])]
-    return ascii_terms + cjk_chars + cjk_bigrams
+    expansion_terms: list[str] = []
+    for phrase, terms in ZH_QUERY_EXPANSIONS.items():
+        if phrase in text:
+            expansion_terms.extend(terms)
+    return ascii_terms + cjk_chars + cjk_bigrams + expansion_terms
 
 
 def card_text(card: dict[str, Any]) -> str:

@@ -23,10 +23,19 @@ from typing import Any
 from urllib import error, request
 
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from knowledge_tree.retrieval_tool import retrieve_knowledge_pack
+
+
 DEFAULT_MODEL = "deepseek-v4-pro"
 DEFAULT_INPUT = "615.jsonl"
 DEFAULT_FACTORS = "disagreement_factors.jsonl"
 DEFAULT_OUTPUT = "outputs/hard_question_candidates.jsonl"
+DEFAULT_KNOWLEDGE_INDEX = str(REPO_ROOT / "knowledge_tree" / "index" / "supply_chain_seed_index.json")
+DEFAULT_KNOWLEDGE_CARD_GLOB = str(REPO_ROOT / "knowledge_tree" / "cards" / "*.jsonl")
 
 BLUEPRINT_FIELDS = {
     "name",
@@ -238,10 +247,33 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Keep successful candidates and exit 0 even when some request-level generations fail.",
     )
+    parser.add_argument(
+        "--knowledge-retrieval",
+        action="store_true",
+        help="Retrieve supply-chain knowledge cards and inject them into expansion prompts.",
+    )
+    parser.add_argument(
+        "--knowledge-top-k",
+        type=int,
+        default=3,
+        help="Number of knowledge cards to inject when --knowledge-retrieval is enabled.",
+    )
+    parser.add_argument(
+        "--knowledge-index",
+        default=DEFAULT_KNOWLEDGE_INDEX,
+        help="Knowledge index JSON path. Rebuilt from --knowledge-card-glob when missing.",
+    )
+    parser.add_argument(
+        "--knowledge-card-glob",
+        action="append",
+        default=None,
+        help="Knowledge-card JSONL glob used if the index is missing. Repeat to add multiple globs.",
+    )
     args = parser.parse_args()
     args.models = args.models or [DEFAULT_MODEL]
     args.model = args.models[0]
     args.objective_kind = args.objective_kind or args.question_form
+    args.knowledge_card_glob = args.knowledge_card_glob or [DEFAULT_KNOWLEDGE_CARD_GLOB]
     return args
 
 
@@ -462,11 +494,17 @@ def build_question_user_prompt(
     seed_payload: dict[str, Any],
     blueprint: dict[str, Any],
     question_constraints: dict[str, Any] | None = None,
+    knowledge_pack: dict[str, Any] | None = None,
 ) -> str:
     payload = {
         "request": {
             "instruction": "请基于 seed 错题和 expansion 蓝图生成一条新的最终候选题面。",
             "question_constraints": question_constraints or {},
+            "knowledge_requirement": (
+                "If supply_chain_knowledge_pack is provided, use it as the domain-rule boundary. "
+                "Every generated question must explicitly bind relevant required_parameters, "
+                "respect exceptions, and make the answer derivable from answer_logic."
+            ),
         },
         "seed_case": {
             "sft_id": seed_payload["sft_id"],
@@ -474,8 +512,45 @@ def build_question_user_prompt(
             "question": seed_payload["question"],
         },
         "expansion_blueprint": blueprint,
+        "supply_chain_knowledge_pack": knowledge_pack or {},
     }
     return json.dumps(payload, ensure_ascii=False, indent=2)
+
+
+def build_knowledge_query(
+    seed_payload: dict[str, Any],
+    role_example: dict[str, str] | None = None,
+    question_constraints: dict[str, Any] | None = None,
+) -> str:
+    parts = [
+        str(seed_payload.get("question", "")),
+        str(seed_payload.get("task_type", "")),
+        str(seed_payload.get("error_reason", "")),
+    ]
+    if role_example:
+        parts.append(role_example.get("template", ""))
+        parts.append(role_example.get("example_question", ""))
+    if question_constraints:
+        parts.append(str(question_constraints.get("question_form", "")))
+        parts.append(str(question_constraints.get("objective_kind", "")))
+    return "\n".join(part for part in parts if part).strip()
+
+
+def maybe_retrieve_knowledge_pack(
+    seed_payload: dict[str, Any],
+    role_example: dict[str, str] | None,
+    question_constraints: dict[str, Any],
+    args: argparse.Namespace,
+) -> dict[str, Any] | None:
+    if not args.knowledge_retrieval:
+        return None
+    query = build_knowledge_query(seed_payload, role_example, question_constraints)
+    return retrieve_knowledge_pack(
+        query=query,
+        top_k=args.knowledge_top_k,
+        index_path=args.knowledge_index,
+        card_patterns=args.knowledge_card_glob,
+    )
 
 
 DEFAULT_ROLE_EXAMPLES = [
@@ -577,6 +652,7 @@ def build_role_example_user_prompt(
     seed_payload: dict[str, Any],
     role_example: dict[str, str],
     candidate_index: int,
+    knowledge_pack: dict[str, Any] | None = None,
 ) -> str:
     payload = {
         "request": {
@@ -589,6 +665,7 @@ def build_role_example_user_prompt(
             "example_question": role_example.get("example_question", ""),
         },
         "seed_case": seed_payload,
+        "supply_chain_knowledge_pack": knowledge_pack or {},
     }
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
@@ -599,6 +676,7 @@ def build_role_example_batch_user_prompt(
     request_index: int,
     question_count: int,
     question_constraints: dict[str, Any] | None = None,
+    knowledge_pack: dict[str, Any] | None = None,
 ) -> str:
     payload = {
         "request": {
@@ -607,6 +685,12 @@ def build_role_example_batch_user_prompt(
             "question_count": question_count,
             "style_requirement": "人物模板和实例题目用于提供真实业务场景风格，不允许复写实例题目。",
             "question_constraints": question_constraints or {},
+            "knowledge_requirement": (
+                "If supply_chain_knowledge_pack is provided, use it as the domain-rule boundary. "
+                "Generated questions must explicitly state relevant required_parameters, "
+                "respect exceptions, and keep the answer derivable from answer_logic. "
+                "Do not invent unstated rules outside the retrieved cards."
+            ),
             "output_schema": {
                 "questions": [
                     {
@@ -626,6 +710,7 @@ def build_role_example_batch_user_prompt(
             "example_question": role_example.get("example_question", ""),
         },
         "seed_case": seed_payload,
+        "supply_chain_knowledge_pack": knowledge_pack or {},
     }
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
@@ -979,15 +1064,18 @@ def generate_role_example_batch(
     model: str,
     endpoints: list[Endpoint],
     args: argparse.Namespace,
-) -> tuple[list[dict[str, Any]], str, int]:
+) -> tuple[list[dict[str, Any]], str, int, dict[str, Any] | None]:
+    question_constraints = build_question_constraints(args)
+    knowledge_pack = maybe_retrieve_knowledge_pack(seed_payload, role_example, question_constraints, args)
     question_user_prompt = build_role_example_batch_user_prompt(
         seed_payload,
         role_example,
         request_index,
         args.questions_per_request,
-        build_question_constraints(args),
+        question_constraints,
+        knowledge_pack,
     )
-    return call_with_validation(
+    candidates, raw_question_response, question_endpoint = call_with_validation(
         stage="role_example_question_batch",
         endpoints=endpoints,
         model=model,
@@ -996,6 +1084,7 @@ def generate_role_example_batch(
         args=args,
         validator=lambda parsed: validate_question_batch_for_args(parsed, args.questions_per_request, args),
     )
+    return candidates, raw_question_response, question_endpoint, knowledge_pack
 
 
 def dry_run(selected: list[dict[str, Any]], factor_map: dict[str, dict[str, Any]], args: argparse.Namespace) -> None:
@@ -1003,18 +1092,25 @@ def dry_run(selected: list[dict[str, Any]], factor_map: dict[str, dict[str, Any]
     seed_payload = build_seed_payload(seed, factor_map[seed["sft_id"]])
     if args.expansion_mode == "role_examples":
         role_examples = load_role_examples(Path(args.role_examples) if args.role_examples else None)
+        question_constraints = build_question_constraints(args)
+        knowledge_pack = maybe_retrieve_knowledge_pack(seed_payload, role_examples[0], question_constraints, args)
         role_prompt = build_role_example_batch_user_prompt(
             seed_payload,
             role_examples[0],
             0,
             args.questions_per_request,
-            build_question_constraints(args),
+            question_constraints,
+            knowledge_pack,
         )
         print(json.dumps(
             {
                 "dry_run": True,
                 "expansion_mode": args.expansion_mode,
-                "question_constraints": build_question_constraints(args),
+                "question_constraints": question_constraints,
+                "knowledge_retrieval": args.knowledge_retrieval,
+                "knowledge_card_ids": [
+                    card["knowledge_id"] for card in (knowledge_pack or {}).get("cards", [])
+                ],
                 "models": args.models,
                 "requests_per_seed_per_model": args.blueprints_per_seed,
                 "questions_per_request": args.questions_per_request,
@@ -1031,12 +1127,18 @@ def dry_run(selected: list[dict[str, Any]], factor_map: dict[str, dict[str, Any]
 
     blueprint_prompt = build_blueprint_user_prompt(seed_payload, args.blueprints_per_seed)
     fake_blueprint = {field: f"<{field}>" for field in sorted(BLUEPRINT_FIELDS)}
-    question_prompt = build_question_user_prompt(seed_payload, fake_blueprint, build_question_constraints(args))
+    question_constraints = build_question_constraints(args)
+    knowledge_pack = maybe_retrieve_knowledge_pack(seed_payload, None, question_constraints, args)
+    question_prompt = build_question_user_prompt(seed_payload, fake_blueprint, question_constraints, knowledge_pack)
     print(json.dumps(
         {
             "dry_run": True,
             "expansion_mode": args.expansion_mode,
-            "question_constraints": build_question_constraints(args),
+            "question_constraints": question_constraints,
+            "knowledge_retrieval": args.knowledge_retrieval,
+            "knowledge_card_ids": [
+                card["knowledge_id"] for card in (knowledge_pack or {}).get("cards", [])
+            ],
             "selected_sft_ids": [row["sft_id"] for row in selected],
             "blueprint_system_prompt": BLUEPRINT_SYSTEM_PROMPT,
             "blueprint_user_prompt": blueprint_prompt,
@@ -1101,7 +1203,7 @@ def main() -> int:
             model: ThreadPoolExecutor(max_workers=args.per_model_concurrency)
             for model in args.models
         }
-        futures: dict[Future[tuple[list[dict[str, Any]], str, int]], dict[str, Any]] = {}
+        futures: dict[Future[tuple[list[dict[str, Any]], str, int, dict[str, Any] | None]], dict[str, Any]] = {}
         error_count = 0
         try:
             for seed in selected:
@@ -1151,7 +1253,7 @@ def main() -> int:
                 request_index = meta["request_index"]
                 role_example = meta["role_example"]
                 try:
-                    candidates, raw_question_response, question_endpoint = future.result()
+                    candidates, raw_question_response, question_endpoint, knowledge_pack = future.result()
                 except Exception as exc:  # noqa: BLE001 - keep successful requests resumable.
                     error_count += 1
                     error_key = f"{sft_id}::{safe_model_name(model)}::{args.question_form}::r{request_index}"
@@ -1205,6 +1307,10 @@ def main() -> int:
                         "question_endpoint_index": question_endpoint,
                         "role_template": role_example["template"],
                         "role_example_question": role_example.get("example_question", ""),
+                        "knowledge_retrieval": args.knowledge_retrieval,
+                        "knowledge_card_ids": [
+                            card["knowledge_id"] for card in (knowledge_pack or {}).get("cards", [])
+                        ],
                         "question": candidate["question"],
                         "correct_options": candidate["correct_options"],
                         "answer_text": candidate["answer_text"],
@@ -1216,6 +1322,7 @@ def main() -> int:
                     if args.include_source_fields:
                         row["seed_case"] = meta["seed_payload"]
                         row["raw_question_response"] = raw_question_response
+                        row["knowledge_pack"] = knowledge_pack or {}
                     write_jsonl(output_path, row)
                     existing_keys.add(candidate_key)
                     print(f"wrote {candidate_key}", file=sys.stderr)
@@ -1258,7 +1365,14 @@ def main() -> int:
                 print(f"skip existing {candidate_key}", file=sys.stderr)
                 continue
 
-            question_user_prompt = build_question_user_prompt(seed_payload, blueprint, build_question_constraints(args))
+            question_constraints = build_question_constraints(args)
+            knowledge_pack = maybe_retrieve_knowledge_pack(seed_payload, None, question_constraints, args)
+            question_user_prompt = build_question_user_prompt(
+                seed_payload,
+                blueprint,
+                question_constraints,
+                knowledge_pack,
+            )
             candidate, raw_question_response, question_endpoint = call_with_validation(
                 stage="question",
                 endpoints=endpoints,
@@ -1282,6 +1396,10 @@ def main() -> int:
                 "model": args.model,
                 "blueprint_endpoint_index": blueprint_endpoint,
                 "question_endpoint_index": question_endpoint,
+                "knowledge_retrieval": args.knowledge_retrieval,
+                "knowledge_card_ids": [
+                    card["knowledge_id"] for card in (knowledge_pack or {}).get("cards", [])
+                ],
                 "blueprint": blueprint,
                 "question": candidate["question"],
                 "correct_options": candidate["correct_options"],
@@ -1295,6 +1413,7 @@ def main() -> int:
                 row["seed_case"] = seed_payload
                 row["raw_blueprint_response"] = raw_blueprint_response
                 row["raw_question_response"] = raw_question_response
+                row["knowledge_pack"] = knowledge_pack or {}
             write_jsonl(output_path, row)
             existing_keys.add(candidate_key)
             print(f"wrote {candidate_key}", file=sys.stderr)

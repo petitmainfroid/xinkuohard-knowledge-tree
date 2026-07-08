@@ -168,3 +168,32 @@
   - both returned `SC-PROC-0001` as the top card;
   - JSON output included compact cards plus retrieval diagnostics;
   - prompt output included rules, required parameters, exceptions, answer logic, and question constraints for DeepSeek v4 Flash prompt injection.
+
+## 2026-07-08 F005 Knowledge-Conditioned Expansion
+
+- Created branch `F005-knowledge-conditioned-expansion`.
+- Added optional knowledge retrieval flags to `modules/01_expand_kuoyang1/hard_question_pipeline.py`:
+  - `--knowledge-retrieval`
+  - `--knowledge-top-k`
+  - `--knowledge-index`
+  - `--knowledge-card-glob`
+- Injected `supply_chain_knowledge_pack` into both role-example batch prompts and legacy blueprint question prompts.
+- Added `knowledge_requirement` prompt instructions:
+  - use the selected cards as the domain-rule boundary;
+  - explicitly bind relevant required parameters;
+  - respect exceptions;
+  - keep answers derivable from `answer_logic`;
+  - do not invent unstated external rules.
+- Added output metadata:
+  - `knowledge_retrieval`;
+  - `knowledge_card_ids`;
+  - full `knowledge_pack` when `--include-source-fields` is enabled.
+- Improved the lexical retriever with Chinese-to-English query expansions and English stopword filtering, so Chinese seed questions can retrieve the English seed corpus more reliably.
+- Added agent trace:
+  - `docs/agent_traces/F005-knowledge-conditioned-expansion.md`
+- F005 verification:
+  - `python -m py_compile modules\01_expand_kuoyang1\hard_question_pipeline.py knowledge_tree\retrieval_tool.py knowledge_tree\knowledge_index.py` passed;
+  - rebuilt the local reproducible knowledge index with `doc_count=18`;
+  - query `供应链 预测 计划 供应能力 资源计划 需求` returned planning-related cards, with `SC-PLAN-0001` as top result;
+  - role-example dry-run with `--knowledge-retrieval --knowledge-top-k 2` injected `supply_chain_knowledge_pack`;
+  - dry-run reported injected card ids `SC-PLAN-0001` and `SC-INV-0001`.
