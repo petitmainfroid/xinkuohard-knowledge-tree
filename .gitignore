@@ -12,6 +12,7 @@ runs_choice/
 **/runs/
 **/runs_choice/
 **/_chunks/
+knowledge_tree/index/*.json
 
 # Local datasets and generated JSONL outputs
 *.jsonl

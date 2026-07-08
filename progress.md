@@ -135,3 +135,20 @@
   - parsed 18 main seed cards and 3 sample cards;
   - confirmed all main seed cards include the required F001 fields;
   - confirmed all 18 taxonomy knowledge references resolve to existing card IDs.
+
+## 2026-07-08 F003 Knowledge Index
+
+- Created branch `F003-knowledge-index`.
+- Added `knowledge_tree/knowledge_index.py`.
+- The indexer:
+  - reads `knowledge_tree/cards/*.jsonl`;
+  - builds a deterministic lexical BM25-style index with no third-party dependencies;
+  - writes a reproducible index JSON under `knowledge_tree/index/`;
+  - supports direct query with top-k results and matched-term diagnostics.
+- Updated `.gitignore` so generated index JSON files stay out of Git.
+- F003 verification:
+  - built `knowledge_tree/index/supply_chain_seed_index.json`;
+  - build output reported `doc_count=18`;
+  - query `reorder point safety stock open purchase order` returned `SC-INV-0001` as top result;
+  - query `air freight dimensional weight chargeable weight divisor` returned `SC-LOG-0002` as top result;
+  - both queries emitted per-term retrieval diagnostics.

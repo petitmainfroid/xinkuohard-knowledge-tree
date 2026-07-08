@@ -24,6 +24,22 @@ The sample file intentionally mirrors a few cards from the seed corpus. Runtime 
 
 Native model tool-calling is optional. If an endpoint cannot call tools directly, the Python orchestrator should call the retrieval function first and place the retrieved cards into the prompt.
 
+## Local Index
+
+Build the deterministic lexical index:
+
+```powershell
+python .\knowledge_tree\knowledge_index.py build
+```
+
+Query with diagnostics:
+
+```powershell
+python .\knowledge_tree\knowledge_index.py query "reorder point safety stock open purchase order" --top-k 3
+```
+
+The generated index JSON is ignored by Git because it is reproducible from `knowledge_tree/cards/*.jsonl`.
+
 ## Validator Standard
 
 DeepSeek v4 Flash should judge only against the provided knowledge cards and the generated question. It should not infer missing business rules from outside knowledge. A question should be rejected when:

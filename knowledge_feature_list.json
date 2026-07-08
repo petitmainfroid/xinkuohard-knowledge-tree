@@ -29,7 +29,7 @@
     {
       "id": "F003",
       "name": "Implement local knowledge index builder",
-      "status": "todo",
+      "status": "done",
       "branch": "F003-knowledge-index",
       "acceptance_criteria": [
         "Build a resumable index from JSONL knowledge cards.",
