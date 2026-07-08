@@ -40,7 +40,7 @@
     {
       "id": "F004",
       "name": "Add retrieval tool interface",
-      "status": "todo",
+      "status": "done",
       "branch": "F004-retrieval-tool",
       "acceptance_criteria": [
         "Expose a callable retrieval function for generation and validation stages.",

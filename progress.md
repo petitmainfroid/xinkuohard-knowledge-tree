@@ -152,3 +152,19 @@
   - query `reorder point safety stock open purchase order` returned `SC-INV-0001` as top result;
   - query `air freight dimensional weight chargeable weight divisor` returned `SC-LOG-0002` as top result;
   - both queries emitted per-term retrieval diagnostics.
+
+## 2026-07-08 F004 Retrieval Tool Interface
+
+- Created branch `F004-retrieval-tool`.
+- Added `knowledge_tree/retrieval_tool.py`.
+- The retrieval tool exposes:
+  - `retrieve_knowledge_pack(...)` for programmatic pipeline calls;
+  - `format_prompt_block(...)` for endpoints that cannot do native tool calling;
+  - CLI output in `json` or `prompt` format.
+- If the index file is missing, the tool rebuilds it from `knowledge_tree/cards/*.jsonl`.
+- F004 verification:
+  - ran JSON retrieval for `supplier invoice variance exceeds tolerance`;
+  - ran prompt-block retrieval for the same query;
+  - both returned `SC-PROC-0001` as the top card;
+  - JSON output included compact cards plus retrieval diagnostics;
+  - prompt output included rules, required parameters, exceptions, answer logic, and question constraints for DeepSeek v4 Flash prompt injection.

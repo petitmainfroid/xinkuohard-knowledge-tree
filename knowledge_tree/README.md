@@ -40,6 +40,23 @@ python .\knowledge_tree\knowledge_index.py query "reorder point safety stock ope
 
 The generated index JSON is ignored by Git because it is reproducible from `knowledge_tree/cards/*.jsonl`.
 
+## Retrieval Tool Interface
+
+Programmatic callers can import:
+
+```python
+from knowledge_tree.retrieval_tool import retrieve_knowledge_pack, format_prompt_block
+```
+
+Pipeline callers can use the CLI:
+
+```powershell
+python .\knowledge_tree\retrieval_tool.py --query "supplier invoice variance exceeds tolerance" --top-k 3 --format json
+python .\knowledge_tree\retrieval_tool.py --query "supplier invoice variance exceeds tolerance" --top-k 3 --format prompt
+```
+
+The JSON output is intended for orchestration code. The prompt output is intended for endpoints that do not support native tool calling: the pipeline pre-fetches cards and injects the prompt block into the generation or DeepSeek v4 Flash validation prompt.
+
 ## Validator Standard
 
 DeepSeek v4 Flash should judge only against the provided knowledge cards and the generated question. It should not infer missing business rules from outside knowledge. A question should be rejected when:
